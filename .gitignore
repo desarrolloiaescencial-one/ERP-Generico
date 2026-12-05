@@ -1,0 +1,33 @@
+# ── Secretos: NUNCA al repositorio ──────────────────────────────────────────────
+# Cualquier archivo de entorno (.env, .env.local, .env.servidor.local, .env.production…), salvo la plantilla vacía.
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+# Llaves, certificados y credenciales sueltas
+*.pem
+*.key
+*.p12
+*.pfx
+**/service-account*.json
+**/*credenciales*
+CREDENCIALES.md
+**/CREDENCIALES.md
+**/*CREDENCIALES*
+**/*secret*.json
+# Supabase CLI (guarda tokens y datos del proyecto)
+**/supabase/.temp/
+**/.supabase/
+# Scripts y archivos temporales con datos de conexión
+**/tmp_*
+**/*.tmp
+
+# Capturas y archivos temporales de las pruebas
+.playwright-mcp/
+**/node_modules/
+**/dist/
+
+# Logs y herramientas locales
+*.log
+.pagokit/

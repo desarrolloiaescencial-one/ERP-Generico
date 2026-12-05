@@ -1,0 +1,81 @@
+@import './styles/fuentes.css';
+@import 'tailwindcss';
+@import './styles/tokens.css';
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 4.5rem; scroll-padding-bottom: 6rem; }
+  body {
+    background: var(--color-fondo);
+    color: var(--color-texto);
+    font-family: var(--font-cuerpo);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3 { font-family: var(--font-titulo); font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; }
+  ::selection { background: var(--color-tinte-2); color: var(--color-texto); }
+  :focus-visible { outline: 2px solid var(--color-tinta); outline-offset: 2px; }
+  progress { appearance: none; height: 0.5rem; border-radius: 999px; overflow: hidden; background: var(--color-superficie-2); }
+  progress::-webkit-progress-bar { background: var(--color-superficie-2); }
+  progress::-webkit-progress-value { background: var(--color-tinta); border-radius: 999px; }
+  progress::-moz-progress-bar { background: var(--color-tinta); border-radius: 999px; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+}
+
+/* Movimiento con propósito (ver DESIGN.md). Solo transiciones (se pueden interrumpir) y solo opacity/transform.
+   Con "reducir movimiento" quedan los fundidos y se quita el desplazamiento y la escala. */
+@layer components {
+  /* Paneles: modal y hoja inferior. Aparecen con un fundido corto; el fondo se oscurece. */
+  .panel {
+    opacity: 0;
+    transition: opacity 180ms var(--ease-salida), overlay 180ms allow-discrete, display 180ms allow-discrete;
+  }
+  .panel[open] { opacity: 1; }
+  .panel::backdrop {
+    background-color: rgb(0 0 0 / 0);
+    transition: background-color 180ms ease, overlay 180ms allow-discrete, display 180ms allow-discrete;
+  }
+  .panel[open]::backdrop { background-color: rgb(0 0 0 / 0.4); }
+  @starting-style {
+    .panel[open] { opacity: 0; }
+    .panel[open]::backdrop { background-color: rgb(0 0 0 / 0); }
+  }
+
+  /* Avisos (toast) y marca de "venta guardada". */
+  .toast { transition: opacity 200ms var(--ease-salida); }
+  .pop { transition: opacity 240ms var(--ease-salida); }
+  @starting-style {
+    .toast, .pop { opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .panel {
+      transform: scale(0.96);
+      transition: opacity 180ms var(--ease-salida), transform 180ms var(--ease-salida), overlay 180ms allow-discrete, display 180ms allow-discrete;
+    }
+    .panel[open] { transform: none; }
+    @starting-style {
+      .panel[open] { transform: scale(0.96); }
+    }
+    /* En celular el panel sube desde abajo y sale por el mismo camino. */
+    @media (max-width: 639px) {
+      .panel-abajo {
+        transform: translateY(100%);
+        transition: opacity 300ms var(--ease-cajon), transform 300ms var(--ease-cajon), overlay 300ms allow-discrete, display 300ms allow-discrete;
+      }
+      .panel-abajo[open] { transform: none; }
+      @starting-style {
+        .panel-abajo[open] { transform: translateY(100%); }
+      }
+    }
+    .toast { transition: opacity 200ms var(--ease-salida), transform 200ms var(--ease-salida); }
+    .pop { transition: opacity 240ms var(--ease-salida), transform 240ms var(--ease-salida); }
+    @starting-style {
+      .toast { transform: translateY(0.5rem); }
+      .pop { transform: scale(0.8); }
+    }
+  }
+}
