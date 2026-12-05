@@ -29,7 +29,7 @@ const CONFIG = {
   whatsapp_tienda: '',
   mostrar_precios_publico: false,
   stock_bajo_unidades: 24,
-  unidades_por_docena: 12,
+  comision_unidad_usd_cent: 10,
 }
 
 // Carga los datos de prueba una sola vez por archivo de test.
@@ -49,7 +49,7 @@ export async function cargarFixture() {
         nombre,
         categoria_id: `cat-${Math.floor(i / 4)}`,
         descripcion: `Descripción de prueba de ${nombre}.`,
-        precio_docena_usd_cent: 10_000 + i * 1_000,
+        precio_usd_cent: 10_000 + i * 1_000,
         nuevo: i < 2,
         activo: true,
         creado_en: ahora,

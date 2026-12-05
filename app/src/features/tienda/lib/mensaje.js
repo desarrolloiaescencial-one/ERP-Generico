@@ -1,13 +1,13 @@
 // Mensaje de pedido para WhatsApp. Nunca se recorta en silencio: si no entra en el enlace, se manda un mensaje breve
 // claramente identificado y la persona copia el detalle completo.
 import { formatear } from '../../../lib/moneda.js'
-import { textoCantidad } from '../../../lib/docenas.js'
+import { textoCantidad } from '../../../lib/unidades.js'
 import { enlaceWhatsApp } from './whatsapp.js'
 import { MARCA } from '../../../lib/marca.js'
 
 export const LIMITE_ENLACE = 1800
 
-const unidad = (c) => `${textoCantidad(c)} ${c === 1 ? 'docena' : 'docenas'}`
+const unidad = (c) => `${textoCantidad(c)} ${c === 1 ? 'unidad' : 'unidades'}`
 
 export function detallePedido({ resumen, vendedor, pago, entrega, negocio = MARCA.nombre }) {
   const L = [`Hola${vendedor?.nombre ? ` ${vendedor.nombre}` : ''}, quiero hacer este pedido en ${negocio}:`, '']

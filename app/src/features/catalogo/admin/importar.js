@@ -4,14 +4,14 @@ import { partirCodigo, puntajeCodigo } from '../../../lib/codigo.js'
 import { hexDeNombre } from '../../../lib/colores.js'
 import { aCentavos } from '../../../lib/moneda.js'
 
-export const COLUMNAS = ['codigo', 'nombre', 'categoria', 'precio_docena_usd', 'color']
+export const COLUMNAS = ['codigo', 'nombre', 'categoria', 'precio_usd', 'color']
 
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 const ALIAS = {
   codigo: ['codigo', 'cod', 'code'],
   nombre: ['nombre', 'producto', 'descripcion corta'],
   categoria: ['categoria', 'rubro'],
-  precio: ['precio_docena_usd', 'precio docena usd', 'precio docena', 'precio', 'usd'],
+  precio: ['precio_usd', 'precio usd', 'precio unidad', 'precio_unidad_usd', 'precio', 'usd'],
   color: ['color', 'colores'],
 }
 
@@ -27,9 +27,9 @@ function textoCelda(v) {
 
 // Filas de ejemplo de la plantilla (genéricas: se reemplazan por los productos reales).
 export const EJEMPLOS = [
-  { codigo: 'MN-001', nombre: 'Blusa de lino manga corta', categoria: 'BLUSAS Y CAMISAS', precio: 120, color: 'Negro' },
-  { codigo: 'MN-002', nombre: 'Pantalón palazzo', categoria: 'PANTALONES', precio: 150.5, color: 'Beige' },
-  { codigo: 'MN-003', nombre: 'Vestido largo estampado', categoria: 'VESTIDOS', precio: 210, color: '' },
+  { codigo: 'MN-001', nombre: 'Blusa de lino manga corta', categoria: 'BLUSAS Y CAMISAS', precio: 10, color: 'Negro' },
+  { codigo: 'MN-002', nombre: 'Pantalón palazzo', categoria: 'PANTALONES', precio: 12.5, color: 'Beige' },
+  { codigo: 'MN-003', nombre: 'Vestido largo estampado', categoria: 'VESTIDOS', precio: 18, color: '' },
 ]
 
 // Qué va en cada columna (hoja "Cómo llenarla" y modal de carga).
@@ -37,7 +37,7 @@ export const AYUDA_COLUMNAS = [
   ['codigo', 'Obligatorio. Único por producto (ej. MN-001). Si ya existe, el producto se actualiza.'],
   ['nombre', 'Obligatorio.'],
   ['categoria', 'Si no existe, se crea.'],
-  ['precio_docena_usd', 'Obligatorio. Precio por docena en dólares (ej. 120 o 150,50).'],
+  ['precio_usd', 'Obligatorio. Precio por unidad en dólares (ej. 10 o 12,50).'],
   ['color', 'Opcional. Un solo color por producto (ej. Negro). El stock es del producto, no del color.'],
 ]
 
@@ -50,7 +50,7 @@ export async function crearPlantilla(filas = EJEMPLOS) {
     { header: 'codigo', key: 'codigo', width: 12 },
     { header: 'nombre', key: 'nombre', width: 38 },
     { header: 'categoria', key: 'categoria', width: 20 },
-    { header: 'precio_docena_usd', key: 'precio', width: 20 },
+    { header: 'precio_usd', key: 'precio', width: 14 },
     { header: 'color', key: 'color', width: 20 },
   ]
   ws.getRow(1).font = { bold: true }
@@ -117,7 +117,7 @@ export function planificar(filas, existentes) {
     }
     const color = String(f.color ?? '').trim()
     if (/[,;]/.test(color)) errores.push('Un solo color por producto (sin comas).')
-    const datos = { codigo, nombre: f.nombre.trim(), categoria: f.categoria.trim().toUpperCase() || 'VARIOS', precio_docena_usd_cent: precio.cent, color }
+    const datos = { codigo, nombre: f.nombre.trim(), categoria: f.categoria.trim().toUpperCase() || 'VARIOS', precio_usd_cent: precio.cent, color }
     const existe = existentes.get(codigo)
     return { fila: f.fila, accion: errores.length ? 'error' : existe ? 'actualizar' : 'crear', errores, datos }
   })
@@ -135,7 +135,7 @@ export async function ejecutar(plan) {
           codigo: d.codigo,
           nombre: d.nombre,
           categoria_id: cat.id,
-          precio_docena_usd_cent: d.precio_docena_usd_cent,
+          precio_usd_cent: d.precio_usd_cent,
           colores: d.color ? [{ nombre: d.color, hex: hexDeNombre(d.color) }] : [],
         })
         out.creados++
@@ -150,7 +150,7 @@ export async function ejecutar(plan) {
           ...actual,
           nombre: d.nombre,
           categoria_id: cat.id,
-          precio_docena_usd_cent: d.precio_docena_usd_cent,
+          precio_usd_cent: d.precio_usd_cent,
           fotos: actual.fotos.map((f) => ({ ruta: f.ruta, blob: f.blob })),
           colores,
         })

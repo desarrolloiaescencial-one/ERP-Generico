@@ -22,7 +22,7 @@ const aLineas = (v, max, largo) => (Array.isArray(v) ? v : String(v ?? '').split
 
 export const QUE_CONTARNOS = [
   'Qué modelos te interesan (el código o el nombre alcanza).',
-  'Cuántas docenas o medias docenas pensás llevar.',
+  'Cuántas unidades pensás llevar.',
   'Si retirás en uno de los locales o necesitás coordinar la entrega.',
   'Si querés que te pasemos los datos para transferir.',
 ]
@@ -55,7 +55,7 @@ export const PAGINAS_TEXTOS = [
         titulo: 'Encabezado',
         campos: [
           { clave: 'catalogo.titulo', etiqueta: 'Título', defecto: 'Catálogo' },
-          { clave: 'catalogo.bajada', etiqueta: 'Texto bajo el título', tipo: 'parrafo', defecto: 'Elegí un modelo para ver sus fotos y precios por docena.' },
+          { clave: 'catalogo.bajada', etiqueta: 'Texto bajo el título', tipo: 'parrafo', defecto: 'Elegí un modelo para ver sus fotos y su precio.' },
         ],
       },
     ],
@@ -64,7 +64,7 @@ export const PAGINAS_TEXTOS = [
     id: 'quienes',
     titulo: 'Quiénes somos',
     secciones: [
-      { titulo: 'Encabezado', campos: [{ clave: 'quienes.titulo', etiqueta: 'Título', defecto: 'Indumentaria femenina por mayor, con atención de cerca.' }] },
+      { titulo: 'Encabezado', campos: [{ clave: 'quienes.titulo', etiqueta: 'Título', defecto: 'Indumentaria femenina, con atención de cerca.' }] },
       {
         titulo: 'Presentación',
         campos: [{ clave: 'quienes_somos', propia: true, tipo: 'lineas', etiqueta: 'Párrafos (uno por línea; el primero sale destacado)', max: 6, largo: 400, defecto: QUIENES_SOMOS_POR_DEFECTO }],
@@ -79,7 +79,7 @@ export const PAGINAS_TEXTOS = [
             tipo: 'items',
             max: 4,
             defecto: [
-              { titulo: 'Venta por docena y media docena', texto: 'Cada modelo se compra por docena o por media docena, surtida en talles y colores, para que armes tu stock sin comprar de más.' },
+              { titulo: 'Venta por unidad', texto: 'Cada modelo se compra por unidad, en la cantidad que necesitás, sin comprar de más.' },
               { titulo: 'Atención directa', texto: 'Un vendedor te atiende por WhatsApp: confirma disponibilidad, precio final y los datos para pagar.' },
               { titulo: 'Locales para retirar', texto: 'Podés pasar a ver las prendas y retirar tu pedido, o coordinar la entrega con tu vendedor.' },
             ],
@@ -112,7 +112,7 @@ export const PAGINAS_TEXTOS = [
         titulo: 'Banda final',
         campos: [
           { clave: 'quienes.final_titulo', etiqueta: 'Título', defecto: 'Armá tu pedido cuando quieras' },
-          { clave: 'quienes.final_texto', etiqueta: 'Texto', tipo: 'parrafo', defecto: 'Mirá los modelos con sus precios por docena y, cuando estés lista, tu vendedor te acompaña con el resto.' },
+          { clave: 'quienes.final_texto', etiqueta: 'Texto', tipo: 'parrafo', defecto: 'Mirá los modelos con sus precios y, cuando estés lista, tu vendedor te acompaña con el resto.' },
         ],
       },
     ],
@@ -234,7 +234,7 @@ export const PAGINAS_TEXTOS = [
       {
         titulo: 'Pie',
         campos: [
-          { clave: 'pie.frase', etiqueta: 'Frase del negocio', tipo: 'parrafo', defecto: 'Venta mayorista por docena y media docena. Elegís el modelo, pedís por WhatsApp y retirás en el local.' },
+          { clave: 'pie.frase', etiqueta: 'Frase del negocio', tipo: 'parrafo', defecto: 'Venta por unidad. Elegís el modelo, pedís por WhatsApp y retirás en el local.' },
           { clave: 'pie.locales_titulo', etiqueta: 'Título de los locales', defecto: 'Nuestros locales' },
         ],
       },

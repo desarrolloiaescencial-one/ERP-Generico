@@ -29,7 +29,7 @@ export function contarPorCategoria(items) {
   return [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
 }
 
-const precio = (p) => (Number.isInteger(p.precio_docena_usd_cent) ? p.precio_docena_usd_cent : null)
+const precio = (p) => (Number.isInteger(p.precio_usd_cent) ? p.precio_usd_cent : null)
 // Los precios ocultos van siempre al final, sea cual sea la dirección.
 const porPrecio = (dir) => (a, b) => {
   const pa = precio(a)

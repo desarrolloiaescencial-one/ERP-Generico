@@ -23,7 +23,7 @@ const dispositivoNuevo = async () => {
   await db.open()
 }
 const stockServidor = async (producto) => (await q('select coalesce(sum(delta), 0)::int as s from erp_movimientos_stock where producto_id = $1', [producto]))[0].s
-const vender = (prod, docenas = 1) => ventas.crear({ vendedor_id: U.alex.id, moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo', items: [{ producto_id: prod.id, color_id: prod.color, cantidad: docenas, unidad: 'docena', precio_cent: 1000 }] })
+const vender = (prod, unidades = 1) => ventas.crear({ vendedor_id: U.alex.id, moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo', items: [{ producto_id: prod.id, color_id: prod.color, cantidad: unidades, unidad: 'unidad', precio_cent: 1000 }] })
 
 beforeAll(async () => {
   servidor = await crearServidor()
@@ -31,7 +31,7 @@ beforeAll(async () => {
   await q("select erp_configurar_usuario('sa@test.local', 'superadmin', 'Super', 'SA')")
   for (const p of [A, B]) {
     const r = await rpc(U.admin, 'erp_guardar_producto', {
-      id: p.id, codigo: p.codigo, nombre: `Modelo ${p.codigo}`, categoria: { id: CAT, nombre: 'BLUSAS', orden: 1 }, precio_docena_usd_cent: 1000, activo: true,
+      id: p.id, codigo: p.codigo, nombre: `Modelo ${p.codigo}`, categoria: { id: CAT, nombre: 'BLUSAS', orden: 1 }, precio_usd_cent: 1000, activo: true,
       colores: [{ id: p.color, nombre: 'Rojo', hex: '#c00', orden: 0 }], fotos: [{ id: p.color.replace('3000', '4000'), orden: 0, ruta: `https://prueba.supabase.co/storage/v1/object/public/erp_productos/${p.codigo}/a.jpg` }],
     })
     expect(r.error).toBeNull()
@@ -78,7 +78,7 @@ describe('eliminar un producto vendido', () => {
 
   it('una venta hecha sin señal de un producto ya eliminado entra igual (sin descontar stock)', async () => {
     await dispositivoNuevo()
-    await db.productos.put({ id: A.id, codigo: A.codigo, nombre: 'Modelo viejo', activo: true, precio_docena_usd_cent: 1000 })
+    await db.productos.put({ id: A.id, codigo: A.codigo, nombre: 'Modelo viejo', activo: true, precio_usd_cent: 1000 })
     await db.producto_colores.put({ id: A.color, producto_id: A.id, nombre: 'Rojo', hex: '#c00' })
     await db.perfiles.put({ id: U.alex.id, nombre: U.alex.nombre, iniciales: 'AM', rol: 'vendedor', activo: true })
     const v = await vender(A)
@@ -88,7 +88,7 @@ describe('eliminar un producto vendido', () => {
   })
 
   it('una edición vieja del producto (de un celular sin señal) no lo revive', async () => {
-    const r = await rpc(U.admin, 'erp_guardar_producto', { id: A.id, codigo: A.codigo, nombre: 'Revivido', precio_docena_usd_cent: 1000, colores: [], fotos: [] })
+    const r = await rpc(U.admin, 'erp_guardar_producto', { id: A.id, codigo: A.codigo, nombre: 'Revivido', precio_usd_cent: 1000, colores: [], fotos: [] })
     expect(r.error).toBeNull()
     expect(await q('select id from erp_productos where id = $1', [A.id])).toHaveLength(0)
   })
@@ -121,7 +121,7 @@ describe('liberar espacio por fecha (superadmin)', () => {
   const C = { id: '20000000-0000-4000-8000-00000000000c', color: '30000000-0000-4000-8000-00000000000c', codigo: 'MN-C' }
 
   it('borrar notas anteriores a una fecha: se van del servidor y de los celulares; el stock no cambia y la numeración sigue', async () => {
-    await rpc(U.admin, 'erp_guardar_producto', { id: C.id, codigo: C.codigo, nombre: 'C', categoria: { id: CAT, nombre: 'BLUSAS', orden: 1 }, precio_docena_usd_cent: 1000, activo: true, colores: [{ id: C.color, nombre: 'Rojo', hex: '#c00', orden: 0 }], fotos: [] })
+    await rpc(U.admin, 'erp_guardar_producto', { id: C.id, codigo: C.codigo, nombre: 'C', categoria: { id: CAT, nombre: 'BLUSAS', orden: 1 }, precio_usd_cent: 1000, activo: true, colores: [{ id: C.color, nombre: 'Rojo', hex: '#c00', orden: 0 }], fotos: [] })
     await q("insert into erp_movimientos_stock (id, producto_id, color_id, tipo, delta, motivo, creado_en) values (gen_random_uuid(), $1, $2, 'entrada', 120, 'inicial', now())", [C.id, C.color])
     await dispositivoNuevo()
     await bajar(U.alex)

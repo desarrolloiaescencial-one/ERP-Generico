@@ -27,7 +27,7 @@ export default function Logo({ className, conBajada = false, soloMarca = false }
       {!soloMarca && (
         <span className="flex min-w-0 flex-col leading-none">
           <span className="truncate font-titulo text-xl font-semibold tracking-tight">{nombre}</span>
-          {conBajada && <span className="mt-1 text-[0.6875rem] font-medium uppercase tracking-[0.14em] text-texto-suave">Mayorista</span>}
+          {conBajada && <span className="mt-1 text-[0.6875rem] font-medium uppercase tracking-[0.14em] text-texto-suave">Catálogo</span>}
         </span>
       )}
       {soloMarca && <span className="sr-only">{nombre}</span>}

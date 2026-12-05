@@ -1,7 +1,8 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { urlDeImagen } from '../../lib/blobUrl.js'
 import { etiquetaDescuento, hayDescuento, subtotalDe } from '../../lib/descuentos.js'
-import { textoCantidad } from '../../lib/docenas.js'
+import { unidadesDe } from '../../lib/comisiones.js'
+import { textoCantidad } from '../../lib/unidades.js'
 import { METODOS_ENTREGA } from '../../lib/entrega.js'
 import { fechaLarga } from '../../lib/fechas.js'
 import { formatear } from '../../lib/moneda.js'
@@ -19,7 +20,7 @@ export default function NotaVenta({ venta, cfg, equipo }) {
   const logo = urlDeImagen(cfg.logo)
   const nombre = cfg.negocio?.nombre ?? MARCA.nombre
   const url = cfg.url_catalogo
-  const docenas = venta.items.reduce((t, i) => t + (i.unidad === 'docena' ? i.cantidad : 0), 0)
+  const unidades = unidadesDe(venta.items)
 
   return (
     <div className={venta.estado === 'anulada' ? 'nota nota--anulada' : 'nota'}>
@@ -73,7 +74,7 @@ export default function NotaVenta({ venta, cfg, equipo }) {
                   <tr>
                     <th>Cód.</th>
                     <th>Descripción</th>
-                    <th className="num">Doc.</th>
+                    <th className="num">Cant.</th>
                     <th className="num">Precio</th>
                     <th className="num">Subtotal</th>
                   </tr>
@@ -103,7 +104,7 @@ export default function NotaVenta({ venta, cfg, equipo }) {
               <div className="nota-total">
                 <div>
                   <span>TOTAL</span>
-                  <small>{textoCantidad(docenas)} {docenas === 1 ? 'docena' : 'docenas'}</small>
+                  <small>{textoCantidad(unidades)} {unidades === 1 ? 'unidad' : 'unidades'}</small>
                 </div>
                 <strong>{formatear(venta.total_cent, venta.moneda)}</strong>
               </div>

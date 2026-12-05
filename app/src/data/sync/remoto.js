@@ -59,7 +59,7 @@ async function enviarProducto(sb, id) {
     await db.producto_fotos.update(f.id, { ruta: f.ruta, blob: undefined })
   }
   await rpc(sb, 'erp_guardar_producto', {
-    ...pick(p, ['id', 'codigo', 'nombre', 'descripcion', 'precio_docena_usd_cent', 'nuevo', 'activo']),
+    ...pick(p, ['id', 'codigo', 'nombre', 'descripcion', 'precio_usd_cent', 'nuevo', 'activo']),
     categoria: cat ? pick(cat, ['id', 'nombre', 'orden']) : null,
     colores: colores.sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0)).map((c, orden) => ({ id: c.id, nombre: c.nombre, hex: c.hex, orden })),
     fotos: fotos.sort((a, b) => a.orden - b.orden).map((f, orden) => ({ id: f.id, orden, ruta: f.ruta })),
@@ -261,7 +261,7 @@ export async function descargar(sb) {
     await db.transaction('rw', db.productos, db.producto_colores, db.producto_fotos, async () => {
       await db.producto_colores.where('producto_id').anyOf(ids).delete()
       await db.producto_fotos.where('producto_id').anyOf(ids).delete()
-      await db.productos.bulkPut(lote.map((p) => pick(p, ['id', 'codigo', 'nombre', 'categoria_id', 'descripcion', 'precio_docena_usd_cent', 'nuevo', 'activo', 'creado_en'])))
+      await db.productos.bulkPut(lote.map((p) => pick(p, ['id', 'codigo', 'nombre', 'categoria_id', 'descripcion', 'precio_usd_cent', 'nuevo', 'activo', 'creado_en'])))
       await db.producto_colores.bulkPut(colores.map((c) => pick(c, ['id', 'producto_id', 'nombre', 'hex', 'orden'])))
       await db.producto_fotos.bulkPut(fotos.map((f) => ({ id: f.id, producto_id: f.producto_id, orden: f.orden, ruta: urlFoto(sb, f.ruta) })))
     })

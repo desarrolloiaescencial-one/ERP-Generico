@@ -29,7 +29,7 @@ const bajar = (usuario) => descargar(clienteDe(servidor, usuario.id))
 const pendientes = () => db.cola_sync.where('estado').anyOf('pendiente', 'error').toArray()
 // El stock es del producto (no del color). En la venta no se elige color: va el del producto.
 const stockServidor = async () => (await q('select coalesce(sum(delta), 0)::int as s from erp_movimientos_stock where producto_id = $1', [PROD]))[0].s
-const itemVenta = (cantidad, precio) => ({ producto_id: PROD, cantidad, unidad: 'docena', precio_cent: precio })
+const itemVenta = (cantidad, precio) => ({ producto_id: PROD, cantidad, unidad: 'unidad', precio_cent: precio })
 
 beforeAll(async () => {
   servidor = await crearServidor()
@@ -37,7 +37,7 @@ beforeAll(async () => {
   const admin = clienteDe(servidor, U.admin.id)
   const r = await admin.rpc('erp_guardar_producto', {
     p: {
-      id: PROD, codigo: 'MN-001', nombre: 'Blusa', categoria: { id: CAT, nombre: 'BLUSAS', orden: 1 }, descripcion: 'x', precio_docena_usd_cent: 10000, nuevo: true, activo: true,
+      id: PROD, codigo: 'MN-001', nombre: 'Blusa', categoria: { id: CAT, nombre: 'BLUSAS', orden: 1 }, descripcion: 'x', precio_usd_cent: 10000, nuevo: true, activo: true,
       colores: [{ id: ROJO, nombre: 'Rojo', hex: '#c00', orden: 0 }],
       fotos: [{ id: '40000000-0000-4000-8000-000000000001', orden: 0, ruta: 'MN-001/a.jpg' }],
     },
@@ -59,7 +59,7 @@ describe('un dispositivo nuevo se llena con lo del servidor', () => {
     const r = await bajar(U.alex)
     expect(r).toMatchObject({ perfiles: 5, categorias: 1, productos: 1, movimientos: 2 })
     const [p] = await productos.listar()
-    expect(p).toMatchObject({ id: PROD, codigo: 'MN-001', precio_docena_usd_cent: 10000 })
+    expect(p).toMatchObject({ id: PROD, codigo: 'MN-001', precio_usd_cent: 10000 })
     expect(p.colores.map((c) => c.nombre)).toEqual(['Rojo'])
     expect(p.fotos[0].ruta).toBe('https://prueba.supabase.co/storage/v1/object/public/erp_productos/MN-001/a.jpg')
     expect(await stock.stockDe(PROD)).toBe(200)
@@ -85,7 +85,7 @@ describe('una venta hecha en el dispositivo llega al servidor', () => {
     expect(r).toEqual({ enviadas: 1, errores: 0 })
     expect(await pendientes()).toHaveLength(0)
     expect((await ventas.obtener(venta.id)).sync_status).toBe('synced')
-    expect(await stockServidor()).toBe(200 - 36)
+    expect(await stockServidor()).toBe(200 - 3)
     expect(await q('select distinct color_id from erp_venta_items where venta_id = $1', [venta.id])).toEqual([{ color_id: ROJO }])
     const [v] = await q('select numero, total_cent::int as total, vendedor_id from erp_ventas where id = $1', [venta.id])
     expect(v).toEqual({ numero: 'NV-AM-0001', total: 30000, vendedor_id: U.alex.id })
@@ -97,12 +97,12 @@ describe('una venta hecha en el dispositivo llega al servidor', () => {
     await enviarRemoto(sb, item)
     await enviarRemoto(sb, item)
     expect((await q('select count(*)::int as c from erp_ventas'))[0].c).toBe(1)
-    expect(await stockServidor()).toBe(200 - 36)
+    expect(await stockServidor()).toBe(200 - 3)
   })
 
   it('al bajar, las ventas propias y sus movimientos no se cuentan dos veces', async () => {
     await bajar(U.alex)
-    expect(await stock.stockDe(PROD)).toBe(200 - 36)
+    expect(await stock.stockDe(PROD)).toBe(200 - 3)
     expect(await db.ventas.count()).toBe(1)
     expect(await db.venta_items.count()).toBe(2)
   })
@@ -112,7 +112,7 @@ describe('lo que ve cada persona al bajar', () => {
   it('otro vendedor ve el stock descontado pero no la venta ajena', async () => {
     await dispositivoNuevo()
     await bajar(U.bruno)
-    expect(await stock.stockDe(PROD)).toBe(164)
+    expect(await stock.stockDe(PROD)).toBe(197)
     expect(await db.ventas.count()).toBe(0)
   })
 
@@ -183,7 +183,7 @@ describe('catálogo, stock y ajustes', () => {
     await dispositivoNuevo()
     await bajar(U.monica)
     const p = (await productos.listar())[0]
-    await productos.actualizar(p.id, { ...p, nombre: 'Blusa renovada', precio_docena_usd_cent: 11000, fotos: [...p.fotos.map((f) => ({ ruta: f.ruta })), { ruta: '', blob: new Blob(['datos-de-foto'], { type: 'image/jpeg' }) }], colores: p.colores.map(({ id, nombre, hex }) => ({ id, nombre, hex })) })
+    await productos.actualizar(p.id, { ...p, nombre: 'Blusa renovada', precio_usd_cent: 11000, fotos: [...p.fotos.map((f) => ({ ruta: f.ruta })), { ruta: '', blob: new Blob(['datos-de-foto'], { type: 'image/jpeg' }) }], colores: p.colores.map(({ id, nombre, hex }) => ({ id, nombre, hex })) })
     expect(await enviar(U.monica)).toEqual({ enviadas: 1, errores: 0 })
     const fotos = await q('select ruta from erp_producto_fotos where producto_id = $1 order by orden', [PROD])
     expect(fotos).toHaveLength(2)
@@ -192,7 +192,7 @@ describe('catálogo, stock y ajustes', () => {
     // En el dispositivo la foto dejó de ser un archivo local y pasó a tener su dirección.
     const locales = await db.producto_fotos.where('producto_id').equals(PROD).toArray()
     expect(locales.every((f) => f.ruta && !f.blob)).toBe(true)
-    expect((await q('select nombre, precio_docena_usd_cent as precio from erp_productos where id = $1', [PROD]))[0]).toEqual({ nombre: 'Blusa renovada', precio: 11000 })
+    expect((await q('select nombre, precio_usd_cent as precio from erp_productos where id = $1', [PROD]))[0]).toEqual({ nombre: 'Blusa renovada', precio: 11000 })
   })
 
   it('cambiar el color por otro marca el anterior eliminado en el servidor; al bajar se ve solo el nuevo', async () => {
@@ -224,7 +224,7 @@ describe('catálogo, stock y ajustes', () => {
     await dispositivoNuevo()
     await bajar(U.alex)
     const [cat] = await db.categorias.toArray()
-    await productos.crear({ codigo: 'MN-777', nombre: 'No autorizado', categoria_id: cat.id, precio_docena_usd_cent: 100, colores: [], fotos: [] })
+    await productos.crear({ codigo: 'MN-777', nombre: 'No autorizado', categoria_id: cat.id, precio_usd_cent: 100, colores: [], fotos: [] })
     const r = await enviar(U.alex)
     expect(r.errores).toBe(1)
     expect((await q("select count(*)::int as c from erp_productos where codigo = 'MN-777'"))[0].c).toBe(0)

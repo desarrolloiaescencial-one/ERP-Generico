@@ -49,13 +49,13 @@ describe('buscarPorCodigo', () => {
 describe('productos CRUD', () => {
   it('rechaza código repetido y datos inválidos', async () => {
     const [p] = await productos.listar()
-    await expect(productos.crear({ codigo: p.codigo, nombre: 'X', categoria_id: p.categoria_id, precio_docena_usd_cent: 100 })).rejects.toThrow(/código/)
-    await expect(productos.crear({ codigo: 'ZZ-1', nombre: '', categoria_id: p.categoria_id, precio_docena_usd_cent: 100 })).rejects.toThrow()
-    await expect(productos.crear({ codigo: 'ZZ-1', nombre: 'X', categoria_id: p.categoria_id, precio_docena_usd_cent: 10.5 })).rejects.toThrow()
+    await expect(productos.crear({ codigo: p.codigo, nombre: 'X', categoria_id: p.categoria_id, precio_usd_cent: 100 })).rejects.toThrow(/código/)
+    await expect(productos.crear({ codigo: 'ZZ-1', nombre: '', categoria_id: p.categoria_id, precio_usd_cent: 100 })).rejects.toThrow()
+    await expect(productos.crear({ codigo: 'ZZ-1', nombre: 'X', categoria_id: p.categoria_id, precio_usd_cent: 10.5 })).rejects.toThrow()
   })
   it('un solo color por producto: crea, cambia el color conservando su id y da de baja', async () => {
     const [base] = await productos.listar()
-    const datos = { codigo: 'ZZ-001', nombre: 'Prueba', categoria_id: base.categoria_id, precio_docena_usd_cent: 1000, fotos: [{ ruta: '/x.jpg' }] }
+    const datos = { codigo: 'ZZ-001', nombre: 'Prueba', categoria_id: base.categoria_id, precio_usd_cent: 1000, fotos: [{ ruta: '/x.jpg' }] }
     await expect(productos.crear({ ...datos, colores: [{ nombre: 'Rojo', hex: '#f00' }, { nombre: 'Azul', hex: '#00f' }] })).rejects.toThrow(/un solo color/)
     const nuevo = await productos.crear({ ...datos, colores: [{ nombre: 'Rojo', hex: '#f00' }] })
     const rojo = nuevo.colores[0]
@@ -87,14 +87,15 @@ describe('venta, stock y cola', () => {
       moneda: 'usd',
       tipo_cambio: 1,
       metodo_pago: 'efectivo',
-      items: [{ producto_id: p.id, color_id: color.id, cantidad: 2, unidad: 'docena', precio_cent: p.precio_docena_usd_cent }],
+      items: [{ producto_id: p.id, color_id: color.id, cantidad: 2, unidad: 'unidad', precio_cent: p.precio_usd_cent }],
     })
     expect(venta.numero).toMatch(/^NV-AM-0001$/)
     expect(venta.vendedor_nombre).toBe('Alex Molina')
     expect(venta.items[0]).toMatchObject({ codigo: p.codigo, nombre: p.nombre, color_nombre: color.nombre })
-    expect(venta.total_cent).toBe(2 * p.precio_docena_usd_cent)
+    expect(venta.total_cent).toBe(2 * p.precio_usd_cent)
     expect(venta.sync_status).toBe('pending')
-    expect(await stock.stockDe(p.id)).toBe(antes - 24)
+    expect(venta.items[0]).toMatchObject({ unidad: 'unidad', cantidad: 2, unidades: 2 })
+    expect(await stock.stockDe(p.id)).toBe(antes - 2)
     expect(await pendientes()).toBeGreaterThanOrEqual(1)
 
     // Sin color en la venta: toma el del producto.
@@ -103,19 +104,24 @@ describe('venta, stock y cola', () => {
       moneda: 'bs',
       tipo_cambio: 6.96,
       metodo_pago: 'transferencia',
-      items: [{ producto_id: p.id, cantidad: 1, unidad: 'docena', precio_cent: 100 }],
+      items: [{ producto_id: p.id, cantidad: 1, precio_cent: 100 }],
     })
     expect(otra.numero).toBe('NV-AM-0002')
     expect(otra.items[0]).toMatchObject({ color_id: color.id, color_nombre: color.nombre })
-    expect(await stock.stockDe(p.id)).toBe(antes - 36)
+    expect(otra.items[0]).toMatchObject({ unidad: 'unidad', unidades: 1 })
+    expect(await stock.stockDe(p.id)).toBe(antes - 3)
   })
 
   it('vende un producto sin color', async () => {
     const p = (await productos.listar()).find((x) => x.colores.length === 0)
     const antes = await stock.stockDe(p.id)
-    const v = await ventas.crear({ vendedor_id: 'p-alex', moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo', items: [{ producto_id: p.id, cantidad: 1.5, precio_cent: 100 }] })
+    const v = await ventas.crear({ vendedor_id: 'p-alex', moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo', items: [{ producto_id: p.id, cantidad: 5, precio_cent: 100 }] })
     expect(v.items[0]).toMatchObject({ color_id: null, color_nombre: '' })
-    expect(await stock.stockDe(p.id)).toBe(antes - 18)
+    expect(await stock.stockDe(p.id)).toBe(antes - 5)
+    // Solo por unidad: nada de fracciones ni docenas.
+    const base = { vendedor_id: 'p-alex', moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo' }
+    await expect(ventas.crear({ ...base, items: [{ producto_id: p.id, cantidad: 1.5, precio_cent: 100 }] })).rejects.toThrow(/unidades enteras/)
+    await expect(ventas.crear({ ...base, items: [{ producto_id: p.id, cantidad: 1, unidad: 'docena', precio_cent: 100 }] })).rejects.toThrow(/por unidad/)
   })
 
   it('el descuento queda registrado: el total es lo cobrado y viaja en la cola', async () => {
@@ -191,7 +197,7 @@ describe('venta, stock y cola', () => {
       metodo_pago: 'efectivo',
       items: [{ producto_id: p.id, color_id: color.id, cantidad: 1, precio_cent: 500 }],
     })
-    expect(await stock.stockDe(p.id)).toBe(antes - 12)
+    expect(await stock.stockDe(p.id)).toBe(antes - 1)
     await expect(ventas.anular(v.id, { motivo: '  ', usuario_id: 'p-admin' })).rejects.toThrow(/motivo/)
     const a = await ventas.anular(v.id, { motivo: 'error de carga', usuario_id: 'p-admin' })
     expect(a.estado).toBe('anulada')
@@ -302,7 +308,7 @@ describe('número de nota', () => {
     // Simula una nota de esa persona que vino del servidor (otro dispositivo) y un correlativo local en cero.
     await db.ventas.add({ id: 'venta-de-otro-dispositivo', numero: 'NV-NT-0007', vendedor_id: 'p-nuria', moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo', total_cent: 0, estado: 'activa', sync_status: 'synced', creada_en: new Date().toISOString() })
     await db.config.delete('correlativo:p-nuria')
-    const v = await ventas.crear({ vendedor_id: 'p-nuria', moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo', items: [{ producto_id: p.id, color_id: p.colores[0].id, cantidad: 1, unidad: 'docena', precio_cent: 100 }] })
+    const v = await ventas.crear({ vendedor_id: 'p-nuria', moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo', items: [{ producto_id: p.id, color_id: p.colores[0].id, cantidad: 1, unidad: 'unidad', precio_cent: 100 }] })
     expect(v.numero).toBe('NV-NT-0008')
   })
 })

@@ -27,7 +27,7 @@ export default function CatalogoPublico() {
 
   return (
     <div className="min-h-dvh bg-fondo">
-      <p className="bg-pie px-4 py-2 text-center text-[0.6875rem] font-medium uppercase tracking-[0.18em] text-sobre-tinta/80">Venta mayorista · Precios por docena</p>
+      <p className="bg-pie px-4 py-2 text-center text-[0.6875rem] font-medium uppercase tracking-[0.18em] text-sobre-tinta/80">Precios por unidad</p>
       <header className="sticky top-0 z-20 border-b border-borde/80 bg-fondo/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 md:px-8">
           <Logo />
@@ -60,7 +60,7 @@ export default function CatalogoPublico() {
       <footer className="bg-pie pt-10 text-sm text-sobre-tinta/70">
         <div className="px-4 pb-8 text-center">
           <p className="font-titulo text-lg font-semibold text-sobre-tinta">{nombreNegocio}</p>
-          <p className="mt-1">Catálogo mayorista</p>
+          <p className="mt-1">Catálogo</p>
         </div>
         <PieEscencial tono="oscuro" />
       </footer>

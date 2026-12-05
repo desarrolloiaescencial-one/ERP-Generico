@@ -13,7 +13,7 @@ const ORDENES = [
 const ordenar = {
   codigo: (a, b) => a.codigo.localeCompare(b.codigo),
   nombre: (a, b) => a.nombre.localeCompare(b.nombre, 'es'),
-  precio: (a, b) => a.precio_docena_usd_cent - b.precio_docena_usd_cent,
+  precio: (a, b) => a.precio_usd_cent - b.precio_usd_cent,
 }
 
 // Grilla con filtro por categoría y carga por tandas (no se piden 138 fotos juntas).

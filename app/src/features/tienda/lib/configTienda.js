@@ -192,15 +192,15 @@ export function validarQuienesSomos(v) {
 
 // Texto por defecto: solo lo que se sabe del negocio (sin cifras ni años). La administración lo reemplaza desde Ajustes.
 export const QUIENES_SOMOS_POR_DEFECTO = [
-  'Somos un negocio de venta por mayor. Este texto es de ejemplo: la administración lo reemplaza desde Ajustes.',
-  'Vendemos por docena y media docena: blusas, pantalones, faldas, chalecos, vestidos y más, en talles y colores surtidos.',
+  'Este texto es de ejemplo: la administración lo reemplaza desde Ajustes.',
+  'Vendemos por unidad: blusas, pantalones, faldas, chalecos, vestidos y más.',
   'Atendemos en dos locales y por WhatsApp, con un equipo de ventas que te acompaña desde que elegís hasta que retirás o recibís tu pedido.',
-  'Pensamos la tienda para quien revende: ves los modelos con sus fotos y su precio por docena, armás tu pedido a tu ritmo y hablás con una persona real para cerrarlo.',
+  'Ves los modelos con sus fotos y su precio por unidad, armás tu pedido a tu ritmo y hablás con una persona real para cerrarlo.',
 ]
 
 // Cómo se trabaja, en pasos cortos. Es estructura fija de la página, no texto editable.
 export const COMO_TRABAJAMOS = [
-  { titulo: 'Elegís', texto: 'Recorrés el catálogo, abrís cada modelo y mirás sus fotos y su precio por docena y media docena.' },
+  { titulo: 'Elegís', texto: 'Recorrés el catálogo, abrís cada modelo y mirás sus fotos y su precio por unidad.' },
   { titulo: 'Armás tu pedido', texto: 'Sumás los modelos que querés y elegís con qué vendedor hablar. Enviar el pedido no lo reserva ni lo cobra.' },
   { titulo: 'Tu vendedor confirma', texto: 'Te escribe por WhatsApp, confirma disponibilidad y precio final y te pasa los datos para transferir.' },
   { titulo: 'Pagás y retirás', texto: 'Transferís o pagás en el local, y retirás por uno de nuestros locales o coordinás la entrega con tu vendedor.' },
@@ -208,8 +208,8 @@ export const COMO_TRABAJAMOS = [
 
 // Lo que distingue la forma de vender, sin promesas que el negocio no hizo.
 export const DIFERENCIALES = [
-  { titulo: 'Precio por docena a la vista', texto: 'Cada modelo muestra su precio por docena y por media docena, en dólares, pesos argentinos y bolivianos.' },
-  { titulo: 'Surtido pensado para revender', texto: 'La docena y la media docena vienen surtidas en talles y colores. El color no se elige modelo por modelo.' },
+  { titulo: 'Precio a la vista', texto: 'Cada modelo muestra su precio por unidad, en dólares, pesos argentinos y bolivianos.' },
+  { titulo: 'Pedís lo que necesitás', texto: 'Cada modelo se pide por unidad, en la cantidad exacta que querés llevar.' },
   { titulo: 'Una persona del otro lado', texto: 'No hay carrito automático que cobre solo: tu vendedor revisa el pedido y te responde en persona.' },
   { titulo: 'Catálogo siempre al día', texto: 'Los modelos y los precios que ves son los que carga el equipo, con la cotización vigente.' },
 ]
@@ -225,8 +225,8 @@ export const TEMAS_AYUDA = [
 ]
 
 export const PREGUNTAS_FRECUENTES = [
-  { tema: 'comprar', p: '¿Se vende por unidad?', r: 'No. Se vende por docena o por media docena, y cada una viene surtida en talles y colores.' },
-  { tema: 'comprar', p: '¿Puedo elegir el color?', r: 'No. La docena y la media docena vienen surtidas. Si necesitás algo puntual, consultalo con tu vendedor antes de armar el pedido.' },
+  { tema: 'comprar', p: '¿Cómo se vende?', r: 'Por unidad: en cada modelo elegís cuántas unidades querés y las sumás a tu pedido.' },
+  { tema: 'comprar', p: '¿Puedo elegir talle o color?', r: 'Si necesitás un talle o un color puntual, aclaralo al enviar el pedido y tu vendedor te confirma si hay.' },
   { tema: 'comprar', p: '¿Enviar el pedido lo reserva?', r: 'No. Tu vendedor confirma la disponibilidad y el precio final, y recién entonces transferís.' },
   { tema: 'comprar', p: '¿Con quién hablo?', r: 'Elegí un vendedor cuando armás tu pedido, o escribinos por WhatsApp desde Contacto.' },
   { tema: 'comprar', p: '¿Cómo sé si hay stock de un modelo?', r: 'La tienda no muestra el stock: la disponibilidad la confirma tu vendedor cuando recibe tu pedido.' },
@@ -244,7 +244,7 @@ export const PREGUNTAS_FRECUENTES = [
 // Pasos por defecto: salen de lo que pidió la clienta. La administración puede reemplazarlos desde Ajustes.
 export const PASOS_POR_DEFECTO = [
   'Mirá el catálogo y abrí el modelo que te gusta.',
-  'Elegí la cantidad: se vende por media docena o por docena.',
+  'Elegí la cantidad: se vende por unidad.',
   'Armá tu pedido y elegí con qué vendedor querés hablar.',
   'Pagá por transferencia (los datos están en tu pedido) o en efectivo en el local.',
   'Pasá por el local o coordiná la entrega con tu vendedor.',

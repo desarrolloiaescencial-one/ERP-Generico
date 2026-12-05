@@ -6,7 +6,8 @@ import { IMAGOTIPO } from '../../components/useMarca.js'
 import { useConfig, usePerfiles } from '../../data/hooks.js'
 import { config, perfiles } from '../../data/repos/index.js'
 import { urlDeImagen } from '../../lib/blobUrl.js'
-import { aDocenas, aPrendas, leerDocenas, textoCantidad } from '../../lib/docenas.js'
+import { COMISION_UNIDAD_USD_CENT_POR_DEFECTO, montoComision } from '../../lib/comisiones.js'
+import { leerUnidades, textoCantidad } from '../../lib/unidades.js'
 import { fechaLarga } from '../../lib/fechas.js'
 import { prepararLogo } from '../../lib/imagen.js'
 import { puede, ROLES } from '../../lib/permisos.js'
@@ -161,19 +162,39 @@ function Catalogo({ cfg, soloLectura }) {
 }
 
 function Inventario({ cfg, soloLectura }) {
-  // Se escribe en docenas; se guarda en prendas (stock_bajo_unidades), como el resto del stock.
-  const [umbral, setUmbral] = useState(textoCantidad(aDocenas(cfg.stock_bajo_unidades ?? 24)))
+  const [umbral, setUmbral] = useState(textoCantidad(cfg.stock_bajo_unidades ?? 24))
   return (
     <Seccion
       titulo="Inventario"
       soloLectura={soloLectura}
       onGuardar={async () => {
-        const leida = leerDocenas(umbral, { permitirCero: true })
+        const leida = leerUnidades(umbral, { permitirCero: true })
         if (leida.error) throw new Error(`Umbral de stock bajo: ${leida.error}`)
-        await config.guardar('stock_bajo_unidades', aPrendas(leida.docenas))
+        await config.guardar('stock_bajo_unidades', leida.unidades)
       }}
     >
-      <Input etiqueta="Avisar “stock bajo” cuando queden (docenas) o menos" inputMode="decimal" value={umbral} onChange={(e) => setUmbral(e.target.value.replace(/[^\d.,]/g, ''))} ayuda="Docenas o medias docenas (ej. 2 o 1,5)." />
+      <Input etiqueta="Avisar “stock bajo” cuando queden (unidades) o menos" inputMode="numeric" value={umbral} onChange={(e) => setUmbral(e.target.value.replace(/\D/g, ''))} ayuda="Unidades enteras (ej. 5)." />
+    </Seccion>
+  )
+}
+
+function Comisiones({ cfg, soloLectura }) {
+  const [monto, setMonto] = useState(aTexto(montoComision(cfg) / 100))
+  return (
+    <Seccion
+      titulo="Comisiones"
+      ayuda="Monto fijo en dólares que gana quien vende, por cada unidad vendida. Las ventas anuladas no suman."
+      soloLectura={soloLectura}
+      onGuardar={async () => {
+        const n = aNumero(monto)
+        if (!(n >= 0)) throw new Error('La comisión por unidad debe ser un número igual o mayor a 0.')
+        await config.guardar('comision_unidad_usd_cent', Math.round(n * 100))
+      }}
+    >
+      {cfg.comision_unidad_usd_cent === undefined && (
+        <p className="rounded-control bg-alerta-fondo p-3 text-sm text-alerta">Es el valor de fábrica (US$ {aTexto(COMISION_UNIDAD_USD_CENT_POR_DEFECTO / 100)}). Cargá el real.</p>
+      )}
+      <Input etiqueta="Comisión por unidad vendida (US$)" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} ayuda="Ej. 0,10 = 10 centavos de dólar por unidad." />
     </Seccion>
   )
 }
@@ -226,7 +247,7 @@ export default function AjustesPage() {
     <div className="flex flex-col gap-6">
       <Encabezado
         titulo="Ajustes"
-        descripcion={soloLectura ? 'Podés ver los ajustes, pero solo la administración puede cambiarlos.' : 'Datos del negocio, tipo de cambio, catálogo, teléfonos de la nota e inventario.'}
+        descripcion={soloLectura ? 'Podés ver los ajustes, pero solo la administración puede cambiarlos.' : 'Datos del negocio, tipo de cambio, comisiones, catálogo, teléfonos de la nota e inventario.'}
       />
       {esAdministracion && (
         <Tabs
@@ -249,6 +270,7 @@ export default function AjustesPage() {
         </div>
         <div className="flex flex-col gap-5">
           <TipoCambio cfg={cfg.datos} soloLectura={soloLectura} />
+          <Comisiones cfg={cfg.datos} soloLectura={soloLectura} />
           <Telefonos lista={equipo.datos} soloLectura={soloLectura} />
           <TarjetaAlmacenamiento />
         </div>

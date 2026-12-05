@@ -1,6 +1,6 @@
 // Mapa del sitio (decisión D20):
 //   /               → portada de la tienda pública
-//   /catalogo       → catálogo mayorista
+//   /catalogo       → catálogo
 //   /quienes-somos, /contacto, /ayuda → información (el menú de la referencia de diseño)
 //   /admin          → sistema de notas de venta y stock, con basename /admin
 // El sistema interno y la tienda nunca conviven en la misma carga de página.

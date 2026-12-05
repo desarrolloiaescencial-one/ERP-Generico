@@ -3,7 +3,7 @@ import { Plus, Power, RotateCcw, Tag, Trash2 } from 'lucide-react'
 import { Button, CAMPO, Input, Modal, Select, TARJETA, useToast } from '../../../components/ui/index.js'
 import { categorias, esquemaProducto, productos, stock } from '../../../data/repos/index.js'
 import { cn } from '../../../lib/cn.js'
-import { aPrendas, leerDocenas } from '../../../lib/docenas.js'
+import { leerUnidades } from '../../../lib/unidades.js'
 import { aCentavos } from '../../../lib/moneda.js'
 import { puede } from '../../../lib/permisos.js'
 import { useAuth } from '../../auth/AuthContext.js'
@@ -15,7 +15,7 @@ const aTexto = (cent) => (cent / 100).toFixed(2).replace('.', ',')
 
 function parsearPrecio(texto) {
   const n = Number(String(texto).trim().replace(',', '.'))
-  if (!String(texto).trim()) return { error: 'Ingresá el precio por docena en dólares.' }
+  if (!String(texto).trim()) return { error: 'Ingresá el precio por unidad en dólares.' }
   if (!Number.isFinite(n) || n < 0) return { error: 'El precio no es un número válido.' }
   return { cent: aCentavos(n) }
 }
@@ -56,7 +56,7 @@ export default function ProductoForm({ producto, listaCategorias, onListo, enMod
     nombre: producto?.nombre ?? '',
     categoria_id: producto?.categoria_id ?? '',
     descripcion: producto?.descripcion ?? '',
-    precio: producto ? aTexto(producto.precio_docena_usd_cent) : '',
+    precio: producto ? aTexto(producto.precio_usd_cent) : '',
     activo: producto?.activo ?? true,
     nuevo: producto?.nuevo ?? false,
     fotos: (producto?.fotos ?? []).map((x) => ({ key: x.id, ruta: x.ruta, blob: x.blob })),
@@ -99,7 +99,7 @@ export default function ProductoForm({ producto, listaCategorias, onListo, enMod
       nombre: f.nombre,
       categoria_id: f.categoria_id,
       descripcion: f.descripcion,
-      precio_docena_usd_cent: precio.cent ?? 0,
+      precio_usd_cent: precio.cent ?? 0,
       activo: f.activo,
       nuevo: f.nuevo,
       fotos: f.fotos.map(({ ruta, blob }) => ({ ruta, blob })),
@@ -108,13 +108,13 @@ export default function ProductoForm({ producto, listaCategorias, onListo, enMod
     const nuevosErrores = {}
     if (precio.error) nuevosErrores.precio = precio.error
     const parsed = esquemaProducto.safeParse(datos)
-    if (!parsed.success) for (const i of parsed.error.issues) nuevosErrores[i.path[0] === 'precio_docena_usd_cent' ? 'precio' : i.path[0]] ??= i.message
-    // Stock inicial (solo al crear): en docenas o medias docenas; vacío = sin stock.
+    if (!parsed.success) for (const i of parsed.error.issues) nuevosErrores[i.path[0] === 'precio_usd_cent' ? 'precio' : i.path[0]] ??= i.message
+    // Stock inicial (solo al crear): en unidades enteras; vacío = sin stock.
     let inicial = 0
     if (esNuevo && f.stock_inicial.trim() !== '') {
-      const leida = leerDocenas(f.stock_inicial, { permitirCero: true })
+      const leida = leerUnidades(f.stock_inicial, { permitirCero: true })
       if (leida.error) nuevosErrores.stock_inicial = leida.error
-      else inicial = aPrendas(leida.docenas)
+      else inicial = leida.unidades
     }
     setErrores(nuevosErrores)
     if (Object.keys(nuevosErrores).length) {
@@ -161,7 +161,7 @@ export default function ProductoForm({ producto, listaCategorias, onListo, enMod
           <Seccion titulo="Datos del producto">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input etiqueta="Código" value={f.codigo} onChange={(e) => set('codigo')(e.target.value)} error={errores.codigo} placeholder="MN-139" autoCapitalize="characters" />
-              <Input etiqueta="Precio por docena (US$)" inputMode="decimal" value={f.precio} onChange={(e) => set('precio')(e.target.value)} error={errores.precio} placeholder="120,00" />
+              <Input etiqueta="Precio por unidad (US$)" inputMode="decimal" value={f.precio} onChange={(e) => set('precio')(e.target.value)} error={errores.precio} placeholder="10,00" />
               <Input etiqueta="Nombre" className="sm:col-span-2" value={f.nombre} onChange={(e) => set('nombre')(e.target.value)} error={errores.nombre} placeholder="Ej. Blusa básica satín" />
 
               <div className="flex flex-col gap-2 sm:col-span-2">
@@ -195,9 +195,9 @@ export default function ProductoForm({ producto, listaCategorias, onListo, enMod
             <ColorEditor color={f.color} onChange={set('color')} error={errores.colores} />
           </Seccion>
 
-          <Seccion titulo="Stock" descripcion={esNuevo ? 'Stock inicial del producto, en docenas o medias docenas (opcional).' : 'El stock se mueve desde Inventario (queda el historial).'}>
+          <Seccion titulo="Stock" descripcion={esNuevo ? 'Stock inicial del producto, en unidades (opcional).' : 'El stock se mueve desde Inventario (queda el historial).'}>
             {esNuevo && (
-              <Input etiqueta="Stock inicial (docenas)" inputMode="decimal" value={f.stock_inicial} onChange={(e) => set('stock_inicial')(e.target.value.replace(/[^\d.,]/g, ''))} error={errores.stock_inicial} placeholder="Ej. 10 o 2,5" />
+              <Input etiqueta="Stock inicial (unidades)" inputMode="numeric" value={f.stock_inicial} onChange={(e) => set('stock_inicial')(e.target.value.replace(/\D/g, ''))} error={errores.stock_inicial} placeholder="Ej. 24" />
             )}
           </Seccion>
         </div>

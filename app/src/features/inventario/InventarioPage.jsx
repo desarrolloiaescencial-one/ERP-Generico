@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { Badge, Button, CampoBusqueda, Chip, Dato, Encabezado, EmptyState, ErrorState, Skeleton } from '../../components/ui/index.js'
 import ExportarExcel from '../../components/ExportarExcel.jsx'
 import { useCategorias, useConfig, useProductos, useStockResumen } from '../../data/hooks.js'
-import { aDocenas, textoCantidad, textoDocenas } from '../../lib/docenas.js'
+import { textoCantidad, textoUnidades } from '../../lib/unidades.js'
 import { etiquetaDe, nombreArchivo } from '../../lib/excel.js'
 import { puede } from '../../lib/permisos.js'
 import { useAuth } from '../auth/AuthContext.js'
@@ -59,7 +59,7 @@ export default function InventarioPage() {
     })
   }, [prods.datos, stock.datos, umbral])
 
-  const resumen = filas.reduce((r, f) => ({ prendas: r.prendas + Math.max(f.total, 0), agotados: r.agotados + f.agotado, bajos: r.bajos + f.bajo }), { prendas: 0, agotados: 0, bajos: 0 })
+  const resumen = filas.reduce((r, f) => ({ unidades: r.unidades + Math.max(f.total, 0), agotados: r.agotados + f.agotado, bajos: r.bajos + f.bajo }), { unidades: 0, agotados: 0, bajos: 0 })
   const q = norm(texto.trim())
   const lista = filas
     .filter((f) => (filtro === 'agotados' ? f.agotado : filtro === 'bajos' ? f.bajo : filtro === 'baja' ? !f.p.activo : true))
@@ -72,7 +72,7 @@ export default function InventarioPage() {
     <div className="flex flex-col gap-6">
       <Encabezado
         titulo="Inventario"
-        descripcion="Docenas por modelo. Tocá un producto para cargar entradas o ajustes."
+        descripcion="Unidades por modelo. Tocá un producto para cargar entradas o ajustes."
         acciones={
           <>
             <ExportarExcel titulo="Exportar inventario a Excel" campos={camposExportar} generar={generarExcel} deshabilitado={!prods.datos || !stock.datos} />
@@ -89,11 +89,11 @@ export default function InventarioPage() {
       {!cargando && !error && (
         <>
           <section aria-label="Resumen" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Dato etiqueta="Docenas" valor={textoCantidad(aDocenas(resumen.prendas))} icono={Shirt} />
+            <Dato etiqueta="Unidades" valor={textoCantidad(resumen.unidades)} icono={Shirt} />
             <Dato etiqueta="Stock bajo" valor={resumen.bajos} icono={TrendingDown} tono="alerta" claseValor="text-alerta" />
             <Dato etiqueta="Agotados" valor={resumen.agotados} icono={PackageX} tono="error" claseValor="text-error" />
           </section>
-          <p className="-mt-2 text-xs text-texto-suave">Stock bajo y agotados cuentan productos. Bajo = {textoDocenas(umbral, { corto: false })} o menos.</p>
+          <p className="-mt-2 text-xs text-texto-suave">Stock bajo y agotados cuentan productos. Bajo = {textoUnidades(umbral, { corto: false })} o menos.</p>
 
           <CampoBusqueda id="buscar-stock" etiqueta="Buscar producto" valor={texto} onCambiar={(t) => { setTexto(t); setVisibles(TANDA) }} placeholder="Código o nombre" />
           <div className="flex flex-wrap gap-2">
@@ -121,7 +121,7 @@ export default function InventarioPage() {
                         {!p.activo && <Badge>Dado de baja</Badge>}
                       </span>
                     </span>
-                    <span className="text-right"><span className="block font-titulo text-xl font-semibold tabular-nums">{textoCantidad(aDocenas(total))}</span><span className="text-xs text-texto-suave">docenas</span></span>
+                    <span className="text-right"><span className="block font-titulo text-xl font-semibold tabular-nums">{textoCantidad(total)}</span><span className="text-xs text-texto-suave">unidades</span></span>
                   </button>
                 </li>
               ))}

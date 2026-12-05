@@ -11,7 +11,7 @@ function PasoExcel() {
   return (
     <section aria-labelledby="p1" className="flex flex-col gap-3 rounded-tarjeta border border-borde/70 bg-superficie shadow-tarjeta p-4">
       <h2 id="p1" className="text-lg">1. Productos desde Excel</h2>
-      <p className="text-sm text-texto-suave">Columnas: código, nombre, categoría, precio por docena en US$ y color (uno solo, opcional). Si el código ya existe se actualiza; si no, se crea.</p>
+      <p className="text-sm text-texto-suave">Columnas: código, nombre, categoría, precio por unidad en US$ y color (uno solo, opcional). Si el código ya existe se actualiza; si no, se crea.</p>
       <ImportarProductosExcel />
     </section>
   )

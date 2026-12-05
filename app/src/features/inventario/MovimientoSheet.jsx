@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, Chip, ErrorState, Input, Sheet, Skeleton, useToast } from '../../components/ui/index.js'
 import { useConfig, useConsulta, usePerfiles, useProducto, useStockDe } from '../../data/hooks.js'
 import { stock } from '../../data/repos/index.js'
-import { aPrendas, leerDocenas, textoDocenas } from '../../lib/docenas.js'
+import { leerUnidades, textoUnidades } from '../../lib/unidades.js'
 import { fechaCorta } from '../../lib/fechas.js'
 import { puede } from '../../lib/permisos.js'
 import { useAuth } from '../auth/AuthContext.js'
@@ -38,12 +38,11 @@ function Contenido({ productoId }) {
   const registrar = async (e) => {
     e.preventDefault()
     setError('')
-    const leida = leerDocenas(cantidad, { permitirCero: tipo === 'ajuste' })
+    const leida = leerUnidades(cantidad, { permitirCero: tipo === 'ajuste' })
     if (leida.error) return setError(leida.error)
-    // Se ingresa en docenas; el stock se guarda en prendas.
-    const n = aPrendas(leida.docenas)
+    const n = leida.unidades
     if (tipo !== 'entrada' && !motivo.trim()) return setError('Indicá el motivo.')
-    if (tipo === 'salida' && n > actual) return setError(`Solo hay ${textoDocenas(actual, { corto: false })} de este producto.`)
+    if (tipo === 'salida' && n > actual) return setError(`Solo hay ${textoUnidades(actual, { corto: false })} de este producto.`)
     const delta = tipo === 'ajuste' ? n - actual : n
     if (tipo === 'ajuste' && delta === 0) return setError('El conteo coincide con el stock actual: no hay nada que ajustar.')
     setGuardando(true)
@@ -74,11 +73,11 @@ function Contenido({ productoId }) {
             {TIPOS.map((t) => <Chip key={t.valor} activo={tipo === t.valor} onClick={() => setTipo(t.valor)}>{t.etiqueta}</Chip>)}
           </div>
           <Input
-            etiqueta={tipo === 'ajuste' ? 'Docenas que hay en total (conteo real)' : 'Cantidad de docenas'}
-            inputMode="decimal"
+            etiqueta={tipo === 'ajuste' ? 'Unidades que hay en total (conteo real)' : 'Cantidad de unidades'}
+            inputMode="numeric"
             value={cantidad}
-            onChange={(e) => setCantidad(e.target.value.replace(/[^\d.,]/g, ''))}
-            ayuda={`${tipo === 'ajuste' ? `Ahora el sistema dice ${textoDocenas(actual, { corto: false })}. ` : ''}Docenas o medias docenas (ej. 1, 1,5, 2).`}
+            onChange={(e) => setCantidad(e.target.value.replace(/\D/g, ''))}
+            ayuda={`${tipo === 'ajuste' ? `Ahora el sistema dice ${textoUnidades(actual, { corto: false })}. ` : ''}Unidades enteras (ej. 1, 5, 12).`}
           />
           <Input etiqueta={tipo === 'entrada' ? 'Motivo (opcional)' : 'Motivo (obligatorio)'} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
           {error && <p role="alert" className="text-sm text-error">{error}</p>}
@@ -98,7 +97,7 @@ function Contenido({ productoId }) {
                 <p className="font-medium">{ETIQUETA_TIPO[m.tipo]}</p>
                 <p className="truncate text-texto-suave">{m.motivo || '—'} · {quien.get(m.usuario_id) ?? 'Sistema'} · {fechaCorta(m.creado_en)}</p>
               </div>
-              <span className={m.delta < 0 ? 'font-semibold tabular-nums text-error' : 'font-semibold tabular-nums text-exito'}>{m.delta > 0 ? '+' : ''}{textoDocenas(m.delta)}</span>
+              <span className={m.delta < 0 ? 'font-semibold tabular-nums text-error' : 'font-semibold tabular-nums text-exito'}>{m.delta > 0 ? '+' : ''}{textoUnidades(m.delta)}</span>
             </li>
           ))}
         </ul>

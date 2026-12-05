@@ -165,8 +165,8 @@ describe('quiénes somos y preguntas frecuentes', () => {
 
   it('los textos por defecto hablan solo de hechos conocidos y no inventan nada', () => {
     const todo = QUIENES_SOMOS_POR_DEFECTO.join(' ')
-    expect(todo).toMatch(/por mayor/)
-    expect(todo).toMatch(/docena/)
+    expect(todo).toMatch(/por unidad/)
+    expect(todo).not.toMatch(/docena|mayor|minorista/i)
     expect(todo).not.toMatch(/desde 19|fundad|años de experiencia|miles de/i)
   })
 
@@ -193,7 +193,7 @@ describe('textos en líneas', () => {
     expect(validarComoComprar('Uno\nDos').valor).toEqual(['Uno', 'Dos'])
     expect(validarComoComprar(undefined).valor).toEqual([])
     expect(PASOS_POR_DEFECTO.length).toBeGreaterThanOrEqual(4)
-    expect(PASOS_POR_DEFECTO.join(' ')).toMatch(/media docena/i)
+    expect(PASOS_POR_DEFECTO.join(' ')).toMatch(/por unidad/i)
   })
 })
 

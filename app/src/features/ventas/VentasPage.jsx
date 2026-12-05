@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { Banknote, ChevronRight, Coins, DollarSign, FileSearch, Landmark, Percent, ReceiptText, SlidersHorizontal } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Badge, Button, Dato, Encabezado, EmptyState, ErrorState, FILA, Input, Select, Skeleton, Tabs, TARJETA } from '../../components/ui/index.js'
-import { usePerfiles, useVentas } from '../../data/hooks.js'
+import { useConfig, usePerfiles, useVentas } from '../../data/hooks.js'
+import { montoComision } from '../../lib/comisiones.js'
 import { ventas as repoVentas } from '../../data/repos/index.js'
 import { hayDescuento } from '../../lib/descuentos.js'
 import { fechaCorta } from '../../lib/fechas.js'
@@ -39,6 +40,7 @@ export default function VentasPage() {
   const [masFiltros, setMasFiltros] = useState(false)
   const [visibles, setVisibles] = useState(TANDA)
   const equipo = usePerfiles({ soloActivos: false })
+  const cfg = useConfig()
 
   // Un vendedor sin permiso para ver todas solo ve las suyas, sin importar los filtros.
   const filtros = useMemo(() => {
@@ -96,7 +98,7 @@ export default function VentasPage() {
       ['Estado', etiquetaDe(OPC_ESTADO, x.estado)],
       ['Comisión', etiquetaDe(OPC_COMISION, x.comision_pagada)],
     ]
-    return { libro: libroVentas(lista, filtrosTexto), nombre: nombreArchivo('ventas') }
+    return { libro: libroVentas(lista, filtrosTexto, montoComision(cfg.datos)), nombre: nombreArchivo('ventas') }
   }
 
   return (

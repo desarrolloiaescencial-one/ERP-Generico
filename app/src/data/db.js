@@ -30,3 +30,19 @@ db.version(4).stores({ perfiles: 'id, rol, activo, &ci' })
 db.version(5)
   .stores({ perfiles: 'id, rol, activo, &usuario' })
   .upgrade((tx) => tx.table('perfiles').clear())
+
+// v6: se vende por unidad. El precio del producto pasa a llamarse precio_usd_cent (mismo valor, como en el servidor).
+db.version(6)
+  .stores({})
+  .upgrade(async (tx) => {
+    await tx
+      .table('productos')
+      .toCollection()
+      .modify((p) => {
+        if (p.precio_docena_usd_cent !== undefined) {
+          p.precio_usd_cent ??= p.precio_docena_usd_cent
+          delete p.precio_docena_usd_cent
+        }
+      })
+    await tx.table('config').delete('unidades_por_docena')
+  })

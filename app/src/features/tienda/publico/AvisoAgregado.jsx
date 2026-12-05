@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Check, X } from 'lucide-react'
 import { useUltimoAgregado } from '../data/avisosCarrito.js'
-import { textoCantidad } from '../../../lib/docenas.js'
+import { textoCantidad } from '../../../lib/unidades.js'
 import { RUTA_PEDIDO } from '../rutas.js'
 
 const DURACION_MS = 3800
 const VUELO_MS = 700
 const sinMovimiento = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 
-const cantidadTexto = (c) => (c === 0.5 ? 'Media docena agregada' : c === 1 ? '1 docena agregada' : `${textoCantidad(c)} docenas agregadas`)
+const cantidadTexto = (c) => (c === 1 ? '1 unidad agregada' : `${textoCantidad(c)} unidades agregadas`)
 
 // La foto del modelo "vuela" desde el botón hasta el ícono del pedido (Web Animations). Sin foto, sin destino o con
 // «reducir movimiento» activado, se salta el vuelo y se pasa directo al aviso.

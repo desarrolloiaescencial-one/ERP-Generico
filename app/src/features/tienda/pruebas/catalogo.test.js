@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { contarPorCategoria, filtrarYOrdenar, normalizar, ORDENES, paginar, paginaDesdeTexto, paginasVisibles, POR_PAGINA, textoModelos, textoRango, totalDePaginas } from '../lib/catalogo.js'
 
-const p = (codigo, nombre, extra = {}) => ({ id: `id-${codigo}`, codigo, nombre, categoria_id: null, categoria: null, nuevo: false, precio_docena_usd_cent: 1000, ...extra })
+const p = (codigo, nombre, extra = {}) => ({ id: `id-${codigo}`, codigo, nombre, categoria_id: null, categoria: null, nuevo: false, precio_usd_cent: 1000, ...extra })
 const LISTA = [
-  p('F0010', 'Blusa Satín', { categoria_id: 'c1', categoria: 'BLUSAS', precio_docena_usd_cent: 9000 }),
-  p('F0002', 'Pantalón sastre', { categoria_id: 'c2', categoria: 'PANTALONES', nuevo: true, precio_docena_usd_cent: 15000 }),
-  p('F0100', 'Blusa rib', { categoria_id: 'c1', categoria: 'BLUSAS', nuevo: true, precio_docena_usd_cent: null }),
-  p('F0003', 'Falda corta', { categoria_id: 'c3', categoria: 'FALDAS', precio_docena_usd_cent: 5000 }),
+  p('F0010', 'Blusa Satín', { categoria_id: 'c1', categoria: 'BLUSAS', precio_usd_cent: 9000 }),
+  p('F0002', 'Pantalón sastre', { categoria_id: 'c2', categoria: 'PANTALONES', nuevo: true, precio_usd_cent: 15000 }),
+  p('F0100', 'Blusa rib', { categoria_id: 'c1', categoria: 'BLUSAS', nuevo: true, precio_usd_cent: null }),
+  p('F0003', 'Falda corta', { categoria_id: 'c3', categoria: 'FALDAS', precio_usd_cent: 5000 }),
 ]
 const codigos = (l) => l.map((x) => x.codigo)
 

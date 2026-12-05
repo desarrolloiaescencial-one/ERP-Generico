@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { agregarLinea, lineasSinStock, precioDocena, tipoCambioDe, totalDeLineas } from './calculos.js'
+import { agregarLinea, lineasSinStock, precioUnidad, tipoCambioDe, totalDeLineas } from './calculos.js'
 
 const tc = { bs: 6.96, ars: 1400 }
 
 describe('precio y tipo de cambio', () => {
   it('USD no convierte y su tipo de cambio es 1', () => {
-    expect(precioDocena({ precioUsdCent: 12000, moneda: 'usd', tc })).toBe(12000)
+    expect(precioUnidad({ precioUsdCent: 1000, moneda: 'usd', tc })).toBe(1000)
     expect(tipoCambioDe('usd', tc)).toBe(1)
   })
   it('convierte a Bs y ARS con el tipo de cambio', () => {
-    expect(precioDocena({ precioUsdCent: 10000, moneda: 'bs', tc })).toBe(69600)
-    expect(precioDocena({ precioUsdCent: 10000, moneda: 'ars', tc })).toBe(14_000_000)
+    expect(precioUnidad({ precioUsdCent: 10000, moneda: 'bs', tc })).toBe(69600)
+    expect(precioUnidad({ precioUsdCent: 10000, moneda: 'ars', tc })).toBe(14_000_000)
   })
   it('un precio manual gana sobre el de lista', () => {
-    expect(precioDocena({ precioUsdCent: 10000, moneda: 'bs', tc, manualCent: 5000 })).toBe(5000)
-    expect(precioDocena({ precioUsdCent: 10000, moneda: 'usd', tc, manualCent: 0 })).toBe(0)
+    expect(precioUnidad({ precioUsdCent: 10000, moneda: 'bs', tc, manualCent: 5000 })).toBe(5000)
+    expect(precioUnidad({ precioUsdCent: 10000, moneda: 'usd', tc, manualCent: 0 })).toBe(0)
   })
   it('sin tipo de cambio avisa qué falta', () => {
     expect(() => tipoCambioDe('bs', {})).toThrow(/BS/)
@@ -33,8 +33,9 @@ describe('líneas', () => {
     expect(totalDeLineas([{ cantidad: 2, precioCent: 1999 }, { cantidad: 1, precioCent: 1 }])).toBe(3999)
   })
   it('detecta líneas que superan el stock del producto', () => {
-    const l = [{ productoId: 'p1', cantidad: 2 }, { productoId: 'p2', cantidad: 1 }]
+    const l = [{ productoId: 'p1', cantidad: 24 }, { productoId: 'p2', cantidad: 12 }]
     expect(lineasSinStock(l, { p1: 24, p2: 11 }).map((x) => x.productoId)).toEqual(['p2'])
     expect(lineasSinStock(l, { p1: 24, p2: 12 })).toEqual([])
+    expect(lineasSinStock(l, { p1: 24 }).map((x) => x.productoId)).toEqual(['p2'])
   })
 })

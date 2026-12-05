@@ -1,7 +1,7 @@
 // Repositorio de stock. El stock NUNCA se guarda como número: se calcula sumando movimientos
 // (así dos dispositivos que venden lo mismo se suman bien al sincronizar).
 //   registrarMovimiento(m) · stockDe(producto_id) · movimientos(producto_id) · resumen()
-// El stock es por PRODUCTO (el color es un dato informativo del producto). Se guarda en prendas; se muestra en docenas.
+// El stock es por PRODUCTO (el color es un dato informativo del producto). Se guarda y se muestra en unidades.
 import { db } from '../../db.js'
 import { nuevoId } from '../../../lib/id.js'
 import { encolar } from '../../sync/cola.js'
@@ -30,7 +30,7 @@ export const stock = {
       return fila
     })
   },
-  // Stock de un producto, en prendas (el color no cuenta: el stock es del producto).
+  // Stock de un producto, en unidades (el color no cuenta: el stock es del producto).
   async stockDe(producto_id) {
     let total = 0
     await db.movimientos_stock.where('producto_id').equals(producto_id).each((m) => {
@@ -39,7 +39,7 @@ export const stock = {
     return total
   },
   movimientos: (producto_id) => db.movimientos_stock.where('producto_id').equals(producto_id).reverse().sortBy('creado_en'),
-  // { [producto_id]: prendas } de todo el catálogo, para listados e inventario.
+  // { [producto_id]: unidades } de todo el catálogo, para listados e inventario.
   async resumen() {
     const out = {}
     await db.movimientos_stock.each((m) => {

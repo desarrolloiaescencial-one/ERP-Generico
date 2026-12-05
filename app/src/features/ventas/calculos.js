@@ -1,9 +1,8 @@
-// Cálculos de una venta en curso. Todo en centavos enteros; el precio de lista está en USD por docena.
-import { subtotal } from '../../lib/docenas.js'
+// Cálculos de una venta en curso. Todo en centavos enteros; el precio de lista está en USD por unidad.
+import { subtotal } from '../../lib/unidades.js'
 import { convertirDesdeUsd } from '../../lib/moneda.js'
 
-export { CANTIDAD_MAXIMA, esCantidadValida, normalizarCantidad, PASO_DOCENA, subtotal, textoCantidad, textoDocenas, UNIDADES_POR_DOCENA } from '../../lib/docenas.js'
-import { UNIDADES_POR_DOCENA } from '../../lib/docenas.js'
+export { CANTIDAD_MAXIMA, esCantidadValida, normalizarCantidad, subtotal, textoCantidad, textoUnidades } from '../../lib/unidades.js'
 
 // Tipo de cambio que se guarda en la venta: 1 para USD, o cuántas unidades de esa moneda vale 1 USD.
 export function tipoCambioDe(moneda, tc) {
@@ -13,8 +12,8 @@ export function tipoCambioDe(moneda, tc) {
   return tasa
 }
 
-// Precio de una docena en la moneda de la venta; un precio manual (solo con permiso) tiene prioridad.
-export function precioDocena({ precioUsdCent, moneda, tc, manualCent = null }) {
+// Precio de una unidad en la moneda de la venta; un precio manual (solo con permiso) tiene prioridad.
+export function precioUnidad({ precioUsdCent, moneda, tc, manualCent = null }) {
   if (manualCent !== null && manualCent !== undefined) return manualCent
   return convertirDesdeUsd(precioUsdCent, moneda, tc)
 }
@@ -31,7 +30,7 @@ export function agregarLinea(lineas, nueva) {
   return lineas.map((l, k) => (k === i ? { ...l, cantidad: l.cantidad + nueva.cantidad } : l))
 }
 
-// Líneas que piden más de lo que hay del producto (stockPorProducto: { producto_id: prendas }).
+// Líneas que piden más de lo que hay del producto (stockPorProducto: { producto_id: unidades }).
 export function lineasSinStock(lineas, stockPorProducto) {
-  return lineas.filter((l) => l.cantidad * UNIDADES_POR_DOCENA > (stockPorProducto[l.productoId] ?? 0))
+  return lineas.filter((l) => l.cantidad > (stockPorProducto[l.productoId] ?? 0))
 }

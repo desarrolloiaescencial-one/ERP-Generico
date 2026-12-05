@@ -5,7 +5,7 @@ import { agregarLinea, normalizarCantidad } from './calculos.js'
 // descuento: null o { modo: 'porcentaje' | 'monto', valor } (% o centavos en la moneda de la venta).
 const VACIO = { moneda: 'usd', lineas: [], cliente_nombre: '', cliente_telefono: '', cliente_email: '', cliente_direccion: '', metodo_pago: 'efectivo', metodo_entrega: null, retira_nombre: '', descuento: null }
 
-// Líneas: { key, productoId, colorId (informativo), cantidad (docenas), manualCent }. Una línea por producto. Solo ids: nombres y fotos se leen del catálogo.
+// Líneas: { key, productoId, colorId (informativo), cantidad (unidades), manualCent }. Una línea por producto. Solo ids: nombres y fotos se leen del catálogo.
 function reductor(estado, accion) {
   switch (accion.tipo) {
     case 'moneda':

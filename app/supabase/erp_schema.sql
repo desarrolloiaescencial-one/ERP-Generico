@@ -133,12 +133,24 @@ create table if not exists erp_productos (
   nombre text not null check (length(trim(nombre)) > 0),
   categoria_id uuid references erp_categorias (id),
   descripcion text not null default '',
-  precio_docena_usd_cent integer not null check (precio_docena_usd_cent >= 0),
+  precio_usd_cent integer not null check (precio_usd_cent >= 0),
   nuevo boolean not null default false,
   activo boolean not null default true,
   creado_en timestamptz not null default now(),
   updated_at timestamptz not null default clock_timestamp()
 );
+
+-- Precio de UNA unidad en centavos de USD. En una base creada cuando se vendía por docena la columna se llamaba
+-- precio_docena_usd_cent: se renombra una sola vez. Las vistas que la exponían se vuelven a crear más abajo
+-- (erp_catalogo_publico) y en tienda_schema.sql (tienda_catalogo_publico), que hay que volver a aplicar después.
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'erp_productos' and column_name = 'precio_docena_usd_cent') then
+    drop view if exists tienda_catalogo_publico;
+    drop view if exists erp_catalogo_publico;
+    alter table erp_productos rename column precio_docena_usd_cent to precio_usd_cent;
+  end if;
+end $$;
 
 -- Un color nunca se borra de verdad (el stock y las ventas apuntan a él): se marca `eliminado`.
 create table if not exists erp_producto_colores (
@@ -198,14 +210,14 @@ create table if not exists erp_venta_items (
   codigo text not null,
   nombre text not null,
   color_nombre text not null,
-  cantidad numeric(8, 1) not null check (cantidad > 0 and cantidad * 2 = trunc(cantidad * 2)),
-  unidad erp_unidad_venta not null default 'docena',
+  cantidad numeric(8, 1) not null check (cantidad > 0 and cantidad = trunc(cantidad)),
+  unidad erp_unidad_venta not null default 'unidad',
   unidades integer not null check (unidades > 0),
   precio_cent bigint not null check (precio_cent >= 0),
   subtotal_cent bigint not null check (subtotal_cent >= 0)
 );
 
--- Medias docenas: en una base ya creada la cantidad pasa de entero a numérico (0,5 en 0,5; el control lo hace erp_registrar_venta).
+-- En una base ya creada la cantidad pasa de entero a numérico (compatibilidad con bases viejas; se vende por unidad entera).
 alter table erp_venta_items alter column cantidad type numeric(8, 1);
 
 -- El stock no es un número guardado: es la suma de movimientos (dos dispositivos que venden lo mismo se suman bien).
@@ -578,7 +590,7 @@ end $$;
 
 -- Crear o editar un producto con sus colores y fotos (administración y encargada de depósito). Idempotente.
 -- Los colores que ya no vienen en la lista se marcan `eliminado` (no se borran). Las fotos se reemplazan por completo.
--- p = { id, codigo, nombre, categoria: { id, nombre, orden }, descripcion, precio_docena_usd_cent, nuevo, activo,
+-- p = { id, codigo, nombre, categoria: { id, nombre, orden }, descripcion, precio_usd_cent, nuevo, activo,
 --       colores: [ { id, nombre, hex, orden } ], fotos: [ { id, orden, ruta } ] }
 create or replace function erp_guardar_producto(p jsonb) returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -607,11 +619,11 @@ begin
     returning id into v_cat;
   end if;
 
-  insert into erp_productos (id, codigo, nombre, categoria_id, descripcion, precio_docena_usd_cent, nuevo, activo)
-  values (v_id, p ->> 'codigo', p ->> 'nombre', v_cat, coalesce(p ->> 'descripcion', ''), (p ->> 'precio_docena_usd_cent')::int,
+  insert into erp_productos (id, codigo, nombre, categoria_id, descripcion, precio_usd_cent, nuevo, activo)
+  values (v_id, p ->> 'codigo', p ->> 'nombre', v_cat, coalesce(p ->> 'descripcion', ''), (p ->> 'precio_usd_cent')::int,
           coalesce((p ->> 'nuevo')::boolean, false), coalesce((p ->> 'activo')::boolean, true))
   on conflict (id) do update set codigo = excluded.codigo, nombre = excluded.nombre, categoria_id = excluded.categoria_id,
-    descripcion = excluded.descripcion, precio_docena_usd_cent = excluded.precio_docena_usd_cent, nuevo = excluded.nuevo, activo = excluded.activo;
+    descripcion = excluded.descripcion, precio_usd_cent = excluded.precio_usd_cent, nuevo = excluded.nuevo, activo = excluded.activo;
 
   update erp_producto_colores set eliminado = true
    where producto_id = v_id
@@ -656,7 +668,7 @@ select
   p.descripcion,
   p.nuevo,
   case when coalesce((select valor = 'true'::jsonb from erp_config where clave = 'mostrar_precios_publico'), false)
-       then p.precio_docena_usd_cent end as precio_docena_usd_cent,
+       then p.precio_usd_cent end as precio_usd_cent,
   coalesce((select jsonb_agg(jsonb_build_object('nombre', pc.nombre, 'hex', pc.hex) order by pc.orden)
               from erp_producto_colores pc where pc.producto_id = p.id and not pc.eliminado), '[]'::jsonb) as colores,
   coalesce((select jsonb_agg(f.ruta order by f.orden) from erp_producto_fotos f where f.producto_id = p.id), '[]'::jsonb) as fotos
@@ -788,7 +800,7 @@ insert into erp_config (clave, valor) values
   ('whatsapp_tienda', '""'),
   ('mostrar_precios_publico', 'false'),
   ('stock_bajo_unidades', '24'),
-  ('unidades_por_docena', '12')
+  ('comision_unidad_usd_cent', '10')
 on conflict (clave) do nothing;
 
 
@@ -977,9 +989,9 @@ revoke all on function erp_eliminar_productos(jsonb), erp_eliminar_productos_de_
 grant execute on function erp_eliminar_productos(jsonb), erp_eliminar_productos_de_baja(jsonb), erp_borrar_ventas(jsonb),
   erp_resumir_movimientos(jsonb), erp_previsualizar_limpieza(jsonb) to authenticated;
 
--- ── 2026-10-10 · Stock por producto (no por color), un solo color por producto y todo en medias docenas ──
+-- ── 2026-10-10 · Stock por producto (no por color) y un solo color por producto ──
 -- El color es un dato del producto (opcional, uno solo, informativo). El stock es la suma de los movimientos del PRODUCTO.
--- Los movimientos y notas viejos conservan su color. Por dentro el stock sigue en prendas (media docena = 6).
+-- Los movimientos y notas viejos conservan su color. El stock se guarda en unidades.
 alter table erp_movimientos_stock alter column color_id drop not null;
 
 -- Corrección de datos (se puede correr de nuevo: si ya está corregido, no hace nada).
@@ -988,14 +1000,6 @@ update erp_producto_colores c set eliminado = true
  where not c.eliminado
    and exists (select 1 from erp_producto_colores o
                 where o.producto_id = c.producto_id and not o.eliminado and (o.orden, o.id) < (c.orden, c.id));
-
--- 2) Stock que no es media docena exacta: se redondea a la media docena más cercana con un ajuste (queda en el historial).
-insert into erp_movimientos_stock (id, producto_id, color_id, tipo, delta, motivo, creado_en)
-select gen_random_uuid(), s.producto_id,
-       (select c.id from erp_producto_colores c where c.producto_id = s.producto_id and not c.eliminado order by c.orden, c.id limit 1),
-       'ajuste', (round(s.total / 6.0) * 6)::int - s.total, 'Redondeo a media docena', now()
-  from (select producto_id, sum(delta)::int as total from erp_movimientos_stock group by producto_id) s
- where s.total % 6 <> 0;
 
 -- ── 2026-10-19 · Comisiones: marcar como pagadas y eliminarlas de la pantalla ──
 -- "Eliminar" solo oculta la comisión (comision_oculta): la nota, sus ítems y el stock no se tocan.
@@ -1092,7 +1096,7 @@ update proyectos set tablas = tablas || '["erp_perfiles_ci"]'::jsonb
 -- ── 2026-11-06 · Descuentos en la venta: porcentaje o monto fijo sobre el total de la nota ──
 -- `total_cent` ya es lo cobrado; lo que sumaban los productos es total_cent + descuento_cent.
 -- `descuento_porcentaje` solo en modo 'porcentaje'; en modo 'monto' el importe es `descuento_cent`.
--- La comisión no cambia: es fija por docena, no depende del precio.
+-- La comisión no cambia: es fija por unidad, no depende del precio.
 alter table erp_ventas add column if not exists descuento_modo text check (descuento_modo in ('porcentaje', 'monto'));
 alter table erp_ventas add column if not exists descuento_porcentaje numeric(5, 2) check (descuento_porcentaje > 0 and descuento_porcentaje <= 100);
 alter table erp_ventas add column if not exists descuento_cent bigint not null default 0 check (descuento_cent >= 0);
@@ -1149,6 +1153,13 @@ begin
   end if;
   if v_calculado - v_descuento <> (p ->> 'total_cent')::bigint then
     raise exception 'El total (%) no coincide con la suma de los productos (%) menos el descuento (%)', p ->> 'total_cent', v_calculado, v_descuento using errcode = '22023';
+  end if;
+  -- Venta por unidad: cantidades enteras y unidades = cantidad.
+  if exists (select 1 from jsonb_array_elements(p -> 'items') i
+             where coalesce(i ->> 'unidad', '') <> 'unidad'
+                or (i ->> 'cantidad')::numeric <> trunc((i ->> 'cantidad')::numeric)
+                or (i ->> 'unidades')::numeric is distinct from (i ->> 'cantidad')::numeric) then
+    raise exception 'Solo se vende por unidad, en cantidades enteras' using errcode = '22023';
   end if;
 
   insert into erp_ventas (id, numero, vendedor_id, vendedor_nombre, moneda, tipo_cambio, metodo_pago, cliente_nombre, cliente_telefono,
@@ -1373,3 +1384,17 @@ end $$;
 
 revoke all on function erp_ventas_autor_descuento(), erp_descontar_venta(jsonb) from public, anon, authenticated;
 grant execute on function erp_descontar_venta(jsonb) to authenticated;
+
+-- ── 2026-12-05 · Venta por unidad (ya no por docena) ──
+-- El precio del producto es el de una unidad (precio_usd_cent, ver erp_productos), cada ítem se vende por unidad y en
+-- cantidades enteras (lo exige erp_registrar_venta) y la comisión es un monto fijo en USD por unidad (comision_unidad_usd_cent).
+alter table erp_venta_items alter column unidad set default 'unidad';
+do $$
+begin
+  if exists (select 1 from pg_constraint where conname = 'erp_venta_items_cantidad_check'
+             and pg_get_constraintdef(oid) like '%cantidad * (2)%') then
+    alter table erp_venta_items drop constraint erp_venta_items_cantidad_check;
+    alter table erp_venta_items add constraint erp_venta_items_cantidad_check check (cantidad > 0 and cantidad = trunc(cantidad));
+  end if;
+end $$;
+delete from erp_config where clave = 'unidades_por_docena';

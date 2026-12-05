@@ -25,7 +25,6 @@ import { MARCA } from '../src/lib/marca.js'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const APP = resolve(AQUI, '..')
-const RAIZ = resolve(APP, '..')
 const DIST = join(APP, 'dist-demo')
 const FOTOS = join(AQUI, 'demo-fotos')
 const PUERTO = Number(process.argv[process.argv.indexOf('--puerto') + 1]) || 4300
@@ -128,9 +127,9 @@ async function crearBase(puerto, configReal) {
     const codigo = `F${String(30 + i).padStart(4, '0')}`
     const id = uuidDe(`producto:${codigo}`)
     await db.query(
-      `insert into erp_productos (id, codigo, nombre, categoria_id, descripcion, precio_docena_usd_cent, nuevo, activo)
+      `insert into erp_productos (id, codigo, nombre, categoria_id, descripcion, precio_usd_cent, nuevo, activo)
        values ($1, $2, $3, $4, $5, $6, $7, true)`,
-      [id, codigo, bonito(f), ids.get(categoriaDe(f)), 'Modelo de demostración.', [12000, 9000, 15000, 7500][i % 4], i % 5 === 0],
+      [id, codigo, bonito(f), ids.get(categoriaDe(f)), 'Modelo de demostración.', [1200, 900, 1500, 750][i % 4], i % 5 === 0],
     )
     await db.query(`insert into erp_producto_fotos (id, producto_id, orden, ruta) values ($1, $2, 0, $3)`, [uuidDe(`foto:${codigo}:0`), id, `${codigo}/${f}`])
     await db.query(`insert into erp_movimientos_stock (id, producto_id, tipo, delta, motivo, creado_en) values ($1, $2, 'entrada', 72, 'Stock inicial de demostración', now())`, [uuidDe(`stock:${codigo}`), id])

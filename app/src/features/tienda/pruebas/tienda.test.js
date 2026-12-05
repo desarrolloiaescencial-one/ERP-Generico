@@ -63,19 +63,19 @@ describe('precioPublico', () => {
   const aj = { tipo_cambio_bs: 12, tipo_cambio_ars: 1590, tipo_cambio_es_ejemplo: false }
   const por = (r, m) => r.monedas.find((x) => x.moneda === m)
 
-  it('convierte docena y media docena en USD, ARS y Bs', () => {
+  it('convierte el precio por unidad a USD, ARS y Bs', () => {
     const r = precioPublico({ precioUsdCent: 12000, ajustes: aj })
     expect(r.oculto).toBe(false)
     expect(r.monedas.map((m) => m.moneda)).toEqual(['usd', 'ars', 'bs'])
-    expect(por(r, 'usd')).toMatchObject({ docena: 12000, media: 6000 })
-    expect(por(r, 'bs')).toMatchObject({ docena: 144000, media: 72000 })
-    expect(por(r, 'ars')).toMatchObject({ docena: 19080000, media: 9540000 })
+    expect(por(r, 'usd')).toEqual({ moneda: 'usd', unidad: 12000 })
+    expect(por(r, 'bs')).toEqual({ moneda: 'bs', unidad: 144000 })
+    expect(por(r, 'ars')).toEqual({ moneda: 'ars', unidad: 19080000 })
   })
 
-  it('respeta el orden de redondeo del sistema de nota: primero la docena, después la media', () => {
+  it('redondea igual que el sistema de nota', () => {
     const r = precioPublico({ precioUsdCent: 101, ajustes: { tipo_cambio_bs: 1.5, tipo_cambio_ars: 1, tipo_cambio_es_ejemplo: false } })
-    // 101 × 1,5 = 151,5 → 152 la docena; la media es 76 (convertir primero la media daría 77).
-    expect(por(r, 'bs')).toMatchObject({ docena: 152, media: 76 })
+    // 101 × 1,5 = 151,5 → 152.
+    expect(por(r, 'bs')).toEqual({ moneda: 'bs', unidad: 152 })
   })
 
   it('precio oculto, nulo o inválido es "a consultar", nunca cero', () => {
@@ -137,7 +137,7 @@ describe('pedirTodo', () => {
     expect(llamadas).toContainEqual(['order', 'codigo'])
     expect(llamadas).toContainEqual(['limit', 1000])
     // Solo las columnas de la lista blanca: nunca stock ni costos.
-    expect(llamadas.find(([k]) => k === 'select')[1]).toBe('id,codigo,nombre,categoria_id,categoria,descripcion,nuevo,precio_docena_usd_cent,fotos')
+    expect(llamadas.find(([k]) => k === 'select')[1]).toBe('id,codigo,nombre,categoria_id,categoria,descripcion,nuevo,precio_usd_cent,fotos')
   })
 })
 

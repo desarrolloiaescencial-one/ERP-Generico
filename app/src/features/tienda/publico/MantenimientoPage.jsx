@@ -20,7 +20,7 @@ export default function MantenimientoPage({ nombre, mensaje, whatsapp, locales =
     <main className="tienda flex min-h-dvh flex-col items-center justify-center px-4 py-12 text-center">
       <img src="/brand/isotipo.svg" width="64" height="64" alt="" className="h-20 w-auto md:h-24" />
       <p className="mt-4 font-titulo text-2xl font-semibold tracking-tight">{nombre}</p>
-      <p className="t-suave mt-6 text-xs font-semibold uppercase tracking-[0.2em]">Tienda mayorista</p>
+      <p className="t-suave mt-6 text-xs font-semibold uppercase tracking-[0.2em]">Tienda en línea</p>
       <h1 className="mt-3 max-w-xl font-titulo text-3xl font-semibold tracking-tight text-balance md:text-4xl">Estamos preparando la tienda</h1>
       <p className="t-suave mt-4 max-w-md text-balance leading-relaxed">{mensaje || MENSAJE_CERRADA_POR_DEFECTO}</p>
       {whatsapp && (

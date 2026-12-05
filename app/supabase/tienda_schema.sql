@@ -54,7 +54,7 @@ drop trigger if exists trg_tienda_oculto_upd on tienda_oculto;
 create trigger trg_tienda_oculto_upd before update on tienda_oculto for each row execute function tienda_tocar_updated_at();
 
 -- ── Vista pública del catálogo ──────────────────────────────────────────────────
--- Lista blanca de columnas. Sin stock, sin costos, sin colores (se vende por docena, sin color).
+-- Lista blanca de columnas. Sin stock, sin costos, sin colores (se vende por unidad, sin elegir color).
 -- Un producto aparece si está activo, tiene al menos una foto y no está oculto.
 -- El precio solo sale si la administración lo habilitó (`mostrar_precios_publico`), igual que `/c`.
 -- Se pagina desde el cliente por (codigo, id). Se crea con el dueño de la base, como `erp_catalogo_publico`,
@@ -69,7 +69,7 @@ select
   p.descripcion,
   p.nuevo,
   case when coalesce((select valor = 'true'::jsonb from erp_config where clave = 'mostrar_precios_publico'), false)
-       then p.precio_docena_usd_cent end as precio_docena_usd_cent,
+       then p.precio_usd_cent end as precio_usd_cent,
   (select jsonb_agg(f.ruta order by f.orden, f.id) from erp_producto_fotos f
     where f.producto_id = p.id and length(trim(f.ruta)) > 0) as fotos
 from erp_productos p

@@ -4,16 +4,20 @@ import { monedasDisponibles, resumirPedido, sinConfirmar } from '../lib/pedido.j
 import { armarEnvio, detallePedido, LIMITE_ENLACE } from '../lib/mensaje.js'
 
 const AJ = { tipo_cambio_bs: 12, tipo_cambio_ars: 1590, tipo_cambio_es_ejemplo: false }
-const prod = (id, codigo, usd, extra = {}) => ({ id, codigo, nombre: `Modelo ${codigo}`, precio_docena_usd_cent: usd, ...extra })
+const prod = (id, codigo, usd, extra = {}) => ({ id, codigo, nombre: `Modelo ${codigo}`, precio_usd_cent: usd, ...extra })
 
 describe('carrito', () => {
   it('un almacenamiento roto, viejo o manipulado da un carrito vacío', () => {
-    for (const malo of [null, 'x', 5, {}, { v: 99, lineas: [] }, { v: 1, lineas: 'x' }]) expect(normalizarCarrito(malo)).toEqual(carritoVacio())
+    for (const malo of [null, 'x', 5, {}, { v: 99, lineas: [] }, { v: 2, lineas: 'x' }]) expect(normalizarCarrito(malo)).toEqual(carritoVacio())
   })
 
-  it('descarta líneas inválidas y duplicadas y normaliza cantidades a medias docenas', () => {
+  it('un carrito viejo (v1, en docenas) se descarta entero', () => {
+    expect(normalizarCarrito({ v: 1, lineas: [{ id: 'a', codigo: 'A1', nombre: 'A', precioUsdCent: 1000, cantidad: 1.5 }] })).toEqual(carritoVacio())
+  })
+
+  it('descarta líneas inválidas y duplicadas y normaliza cantidades a unidades enteras', () => {
     const c = normalizarCarrito({
-      v: 1,
+      v: 2,
       lineas: [
         { id: 'a', codigo: 'A1', nombre: 'A', precioUsdCent: 1000, cantidad: 1.3 },
         { id: 'a', codigo: 'A1', nombre: 'A', precioUsdCent: 1000, cantidad: 5 },
@@ -26,15 +30,15 @@ describe('carrito', () => {
       ],
     })
     expect(c.lineas.map((l) => l.id)).toEqual(['a', 'e'])
-    expect(c.lineas[0].cantidad).toBe(1.5)
+    expect(c.lineas[0].cantidad).toBe(1)
     expect(c.lineas[1].precioUsdCent).toBeNull()
   })
 
   it('agregar suma cantidades del mismo modelo y respeta el máximo', () => {
-    let c = agregarLinea(carritoVacio(), prod('a', 'A1', 1000), 0.5)
-    c = agregarLinea(c, prod('a', 'A1', 1200), 1)
+    let c = agregarLinea(carritoVacio(), prod('a', 'A1', 1000), 1)
+    c = agregarLinea(c, prod('a', 'A1', 1200), 2)
     expect(c.lineas).toHaveLength(1)
-    expect(c.lineas[0]).toMatchObject({ cantidad: 1.5, precioUsdCent: 1200 })
+    expect(c.lineas[0]).toMatchObject({ cantidad: 3, precioUsdCent: 1200 })
     c = agregarLinea(c, prod('a', 'A1', 1200), 5000)
     expect(c.lineas[0].cantidad).toBeLessThanOrEqual(999)
   })
@@ -45,18 +49,19 @@ describe('carrito', () => {
     expect(cambiarCantidad(c, 'a', 2).lineas[0].cantidad).toBe(2)
     expect(quitarLinea(c, 'b').lineas.map((l) => l.id)).toEqual(['a'])
     c = cambiarCantidad(c, 'a', 0.2)
-    expect(c.lineas.find((l) => l.id === 'a').cantidad).toBe(0.5)
+    expect(c.lineas.find((l) => l.id === 'a').cantidad).toBe(1)
   })
 })
 
 describe('resumen del pedido', () => {
-  const carrito = () => agregarLinea(agregarLinea(carritoVacio(), prod('a', 'A1', 12000), 1), prod('b', 'B1', 5000), 0.5)
+  const carrito = () => agregarLinea(agregarLinea(carritoVacio(), prod('a', 'A1', 12000), 1), prod('b', 'B1', 5000), 2)
 
   it('calcula líneas y total con el precio vigente', () => {
     const vigentes = new Map([['a', prod('a', 'A1', 12000)], ['b', prod('b', 'B1', 5000)]])
     const r = resumirPedido({ carrito: carrito(), vigentes, ajustes: AJ, moneda: 'bs' })
-    expect(r.lineas.map((l) => l.subtotalCent)).toEqual([144000, 30000])
-    expect(r.totalCent).toBe(174000)
+    expect(r.lineas.map((l) => l.subtotalCent)).toEqual([144000, 120000])
+    expect(r.lineas.map((l) => l.unidadCent)).toEqual([144000, 60000])
+    expect(r.totalCent).toBe(264000)
     expect(r.hayCambios).toBe(false)
   })
 
@@ -79,8 +84,8 @@ describe('resumen del pedido', () => {
     const vigentes = new Map([['a', prod('a', 'A1', 13000)], ['b', prod('b', 'B1', 5000)]])
     const r = resumirPedido({ carrito: carrito(), vigentes, ajustes: AJ, moneda: 'usd' })
     expect(r.hayCambios).toBe(true)
-    expect(r.lineas[0]).toMatchObject({ cambio: true, docenaCent: 13000 })
-    expect(r.totalCent).toBe(13000 + 2500)
+    expect(r.lineas[0]).toMatchObject({ cambio: true, unidadCent: 13000 })
+    expect(r.totalCent).toBe(13000 + 10000)
   })
 
   it('moneda sin tasa válida: sin importe en esa moneda', () => {
@@ -106,16 +111,16 @@ describe('resumen del pedido', () => {
 
 describe('mensaje de WhatsApp', () => {
   const vigentes = new Map([['a', prod('a', 'A1', 12000, { nombre: 'Blusa satín ñandú' })], ['b', prod('b', 'B1', 5000)]])
-  const carrito = agregarLinea(agregarLinea(carritoVacio(), vigentes.get('a'), 1), vigentes.get('b'), 0.5)
+  const carrito = agregarLinea(agregarLinea(carritoVacio(), vigentes.get('a'), 1), vigentes.get('b'), 2)
   const resumen = resumirPedido({ carrito, vigentes, ajustes: AJ, moneda: 'usd' })
   const base = { resumen, vendedor: { nombre: 'Alex', telefono: '+591 7000-0000' }, pago: 'transferencia', entrega: { tipo: 'retiro', local: 'Local Centro' }, negocio: 'Mi Negocio' }
 
   it('arma un detalle completo, con tildes y sin perder líneas', () => {
     const t = detallePedido(base)
     expect(t).toContain('Hola Alex')
-    expect(t).toContain('• A1 · Blusa satín ñandú: 1 docena — US$ 120,00')
-    expect(t).toContain('• B1 · Modelo B1: 0,5 docenas — US$ 25,00')
-    expect(t).toContain('Total estimado: US$ 145,00')
+    expect(t).toContain('• A1 · Blusa satín ñandú: 1 unidad — US$ 120,00')
+    expect(t).toContain('• B1 · Modelo B1: 2 unidades — US$ 100,00')
+    expect(t).toContain('Total estimado: US$ 220,00')
     expect(t).toContain('Pago: transferencia')
     expect(t).toContain('Entrega: retiro en el local (Local Centro)')
   })

@@ -3,7 +3,7 @@
 Dos archivos idempotentes (leer [`../SUPABASE-REGLAS.md`](../SUPABASE-REGLAS.md) primero):
 
 - **[`erp_schema.sql`](erp_schema.sql)**: sistema de notas de venta, catálogo, stock y usuarios. Todo lleva el prefijo `erp_`, más la tabla maestra `proyectos`.
-- **[`tienda_schema.sql`](tienda_schema.sql)**: tienda pública mayorista (prefijo `tienda_`). Es aditivo: no toca nada de `erp_*`. Se aplica **después**.
+- **[`tienda_schema.sql`](tienda_schema.sql)**: tienda pública (prefijo `tienda_`). Es aditivo: no toca nada de `erp_*`. Se aplica **después**, y se vuelve a aplicar cada vez que se aplica `erp_schema.sql`.
 
 | Bloque de `erp_schema.sql` | Qué hace |
 |---|---|
@@ -14,7 +14,7 @@ Dos archivos idempotentes (leer [`../SUPABASE-REGLAS.md`](../SUPABASE-REGLAS.md)
 | 4 | Permisos por rol (RLS) y privilegios mínimos |
 | 5 | Ajustes base (nombre del negocio, tipo de cambio de ejemplo, etc.) |
 | 6 | Registro del proyecto en `proyectos` |
-| Final | Secciones fechadas: comisiones, contraseña = CI, descuentos, transferencias con comprobante (bucket privado `erp_comprobantes`) |
+| Final | Secciones fechadas: comisiones, contraseña = CI, descuentos, transferencias con comprobante (bucket privado `erp_comprobantes`), venta por unidad |
 
 ## Cómo funciona la seguridad
 - **Nada de lo delicado se escribe con INSERT/UPDATE directos.** Ventas, anulaciones y cambios de catálogo pasan por funciones que revisan quién es quién.
@@ -50,8 +50,9 @@ Dos archivos idempotentes (leer [`../SUPABASE-REGLAS.md`](../SUPABASE-REGLAS.md)
 ## Cosas a saber
 - El número de nota (`NV-AM-0001`) lo arma cada dispositivo para vender sin internet. Si la misma persona vende desde dos dispositivos sin conexión a la vez, podrían repetirse números (la venta es válida y no se rechaza). Para revisarlo: `select numero, count(*) from erp_ventas group by numero having count(*) > 1;`
 - Las iniciales de cada persona son únicas (forman el número de nota).
-- Descuentos: solo admin, `enc_tienda` y `enc_ventas` descuentan (al vender o después, con `erp_descontar_venta`). `erp_ventas.total_cent` ya es lo cobrado (subtotal − `descuento_cent`). Queda quién y cuándo en `descuento_por`/`descuento_por_nombre`/`descuento_en`. La comisión no cambia: es fija por docena.
+- Descuentos: solo admin, `enc_tienda` y `enc_ventas` descuentan (al vender o después, con `erp_descontar_venta`). `erp_ventas.total_cent` ya es lo cobrado (subtotal − `descuento_cent`). Queda quién y cuándo en `descuento_por`/`descuento_por_nombre`/`descuento_en`. La comisión no cambia: es fija por unidad.
 - Transferencias: los comprobantes van al bucket **privado** `erp_comprobantes` (`<venta_id>/<archivo>`), se ven con enlace firmado y solo los toca quien ve la venta.
 - Al reemplazar fotos de un producto, las anteriores quedan en Storage sin usar (no afecta el funcionamiento).
 - Quitar un color de un producto lo marca `eliminado` (no se borra): el stock y las ventas históricas lo siguen necesitando.
+- **Venta por unidad**: el precio del producto (`erp_productos.precio_usd_cent`) es el de una unidad; cada ítem va con `unidad = 'unidad'` y cantidad entera (lo exige `erp_registrar_venta`). La comisión es un monto fijo en USD por unidad vendida: `erp_config.comision_unidad_usd_cent` (de fábrica 10 = US$ 0,10), editable en **Ajustes → Comisiones**. Una base creada cuando se vendía por docena se actualiza sola al aplicar el esquema (renombra `precio_docena_usd_cent` y borra las vistas públicas, que se recrean: hay que aplicar después `tienda_schema.sql`).
 - Un cambio de esquema se sube **antes** de publicar la versión de la app que lo usa.

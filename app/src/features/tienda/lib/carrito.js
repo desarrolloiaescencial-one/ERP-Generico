@@ -1,8 +1,9 @@
-// Carrito de la tienda pública: funciones puras. Cantidades en docenas, de media en media (docena o media docena).
+// Carrito de la tienda pública: funciones puras. Cantidades en unidades enteras.
 // Guarda una "foto" del precio al agregar solo para AVISAR si cambió; el precio que se muestra es siempre el vigente.
-import { CANTIDAD_MAXIMA, normalizarCantidad } from '../../../lib/docenas.js'
+import { CANTIDAD_MAXIMA, normalizarCantidad } from '../../../lib/unidades.js'
 
-export const VERSION_CARRITO = 1
+// v2: cantidades en unidades (un carrito v1, en docenas, se descarta).
+export const VERSION_CARRITO = 2
 export const carritoVacio = () => ({ v: VERSION_CARRITO, lineas: [] })
 
 const precioONulo = (p) => (Number.isInteger(p) && p >= 0 ? p : null)
@@ -30,7 +31,7 @@ export function normalizarCarrito(crudo) {
 
 export function agregarLinea(carrito, producto, cantidad) {
   const c = normalizarCantidad(cantidad)
-  const precio = precioONulo(producto.precio_docena_usd_cent)
+  const precio = precioONulo(producto.precio_usd_cent)
   const existe = carrito.lineas.some((l) => l.id === producto.id)
   if (!existe) {
     const nueva = { id: producto.id, codigo: producto.codigo, nombre: producto.nombre, precioUsdCent: precio, cantidad: c }

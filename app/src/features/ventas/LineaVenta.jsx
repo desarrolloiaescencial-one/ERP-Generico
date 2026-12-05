@@ -3,16 +3,16 @@ import { Minus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { CAMPO } from '../../components/ui/index.js'
 import { aCentavos, formatear } from '../../lib/moneda.js'
 import Foto from '../catalogo/Foto.jsx'
-import { PASO_DOCENA, subtotal, textoCantidad, textoDocenas, UNIDADES_POR_DOCENA } from './calculos.js'
+import { subtotal, textoUnidades } from './calculos.js'
 
 const aTexto = (cent) => (cent / 100).toFixed(2).replace('.', ',')
 
-// Una línea de la venta: producto, color, docenas y precio. El precio solo se edita con permiso.
+// Una línea de la venta: producto, color, unidades y precio. El precio solo se edita con permiso.
 export default function LineaVenta({ linea, producto, precioCent, moneda, stockProducto, puedeEditarPrecio, onCantidad, onPrecio, onQuitar }) {
   const [editando, setEditando] = useState(false)
   const [texto, setTexto] = useState('')
   const color = producto?.colores.find((c) => c.id === linea.colorId) ?? producto?.colores[0]
-  const sinStock = linea.cantidad * UNIDADES_POR_DOCENA > stockProducto
+  const sinStock = linea.cantidad > stockProducto
 
   const confirmarPrecio = () => {
     const n = Number(texto.replace(',', '.'))
@@ -40,24 +40,24 @@ export default function LineaVenta({ linea, producto, precioCent, moneda, stockP
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1 rounded-control border border-borde-fuerte bg-superficie p-0.5">
-          <button type="button" aria-label="Media docena menos" onClick={() => onCantidad(linea.cantidad - PASO_DOCENA)} disabled={linea.cantidad <= PASO_DOCENA} className="flex size-10 items-center justify-center rounded-[0.6rem] hover:bg-superficie-2 disabled:opacity-40"><Minus size={18} strokeWidth={1.75} aria-hidden /></button>
-          <span className="min-w-16 text-center text-base font-medium tabular-nums" aria-label={`${textoCantidad(linea.cantidad)} docenas`}>{textoCantidad(linea.cantidad)} doc.</span>
-          <button type="button" aria-label="Media docena más" onClick={() => onCantidad(linea.cantidad + PASO_DOCENA)} className="flex size-10 items-center justify-center rounded-[0.6rem] hover:bg-superficie-2"><Plus size={18} strokeWidth={1.75} aria-hidden /></button>
+          <button type="button" aria-label="Una unidad menos" onClick={() => onCantidad(linea.cantidad - 1)} disabled={linea.cantidad <= 1} className="flex size-10 items-center justify-center rounded-[0.6rem] hover:bg-superficie-2 disabled:opacity-40"><Minus size={18} strokeWidth={1.75} aria-hidden /></button>
+          <span className="min-w-16 text-center text-base font-medium tabular-nums" aria-label={textoUnidades(linea.cantidad, { corto: false })}>{textoUnidades(linea.cantidad)}</span>
+          <button type="button" aria-label="Una unidad más" onClick={() => onCantidad(linea.cantidad + 1)} className="flex size-10 items-center justify-center rounded-[0.6rem] hover:bg-superficie-2"><Plus size={18} strokeWidth={1.75} aria-hidden /></button>
         </div>
         <div className="text-right">
           <p className="text-lg font-semibold tabular-nums">{formatear(subtotal(linea.cantidad, precioCent), moneda)}</p>
           <p className="text-xs tabular-nums text-texto-suave">
-            {formatear(precioCent, moneda)} c/docena{linea.manualCent !== null && ' · precio modificado'}
+            {formatear(precioCent, moneda)} c/u{linea.manualCent !== null && ' · precio modificado'}
           </p>
         </div>
       </div>
 
-      {sinStock && <p role="status" className="rounded-control bg-alerta-fondo p-2 text-sm text-alerta">Stock disponible: {textoDocenas(stockProducto, { corto: false })}. Se vende igual si confirmás.</p>}
+      {sinStock && <p role="status" className="rounded-control bg-alerta-fondo p-2 text-sm text-alerta">Stock disponible: {textoUnidades(stockProducto, { corto: false })}. Se vende igual si confirmás.</p>}
 
       {puedeEditarPrecio && (
         editando ? (
           <div className="flex items-center gap-1 rounded-control border border-borde-fuerte bg-superficie p-0.5">
-            <input aria-label="Precio por docena" inputMode="decimal" autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={aTexto(precioCent)} className={`${CAMPO} w-32 border-borde-campo`} />
+            <input aria-label="Precio por unidad" inputMode="decimal" autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={aTexto(precioCent)} className={`${CAMPO} w-32 border-borde-campo`} />
             <button type="button" onClick={confirmarPrecio} className="min-h-11 rounded-control bg-tinta px-4 text-sm font-medium text-sobre-tinta hover:bg-tinta-hover">Aplicar</button>
             <button type="button" onClick={() => setEditando(false)} className="min-h-11 px-2 text-sm text-texto-suave">Cancelar</button>
           </div>

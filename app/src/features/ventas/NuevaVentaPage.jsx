@@ -12,7 +12,7 @@ import { puede } from '../../lib/permisos.js'
 import { useAuth } from '../auth/AuthContext.js'
 import FilaResultado from '../catalogo/FilaResultado.jsx'
 import AgregarSheet from './AgregarSheet.jsx'
-import { lineasSinStock, precioDocena, textoCantidad, tipoCambioDe, totalDeLineas } from './calculos.js'
+import { lineasSinStock, precioUnidad, textoCantidad, tipoCambioDe, totalDeLineas } from './calculos.js'
 import DescuentoModal from './DescuentoModal.jsx'
 import LineaVenta from './LineaVenta.jsx'
 import Opcion from './Opcion.jsx'
@@ -63,14 +63,14 @@ export default function NuevaVentaPage() {
   const lineas = estado.lineas.filter((l) => mapa.has(l.productoId))
   const precios = useMemo(() => {
     if (!tc) return new Map()
-    return new Map(lineas.map((l) => [l.key, precioDocena({ precioUsdCent: mapa.get(l.productoId).precio_docena_usd_cent, moneda: estado.moneda, tc, manualCent: l.manualCent })]))
+    return new Map(lineas.map((l) => [l.key, precioUnidad({ precioUsdCent: mapa.get(l.productoId).precio_usd_cent, moneda: estado.moneda, tc, manualCent: l.manualCent })]))
   }, [lineas, mapa, tc, estado.moneda])
   const subtotalVenta = totalDeLineas(lineas.map((l) => ({ cantidad: l.cantidad, precioCent: precios.get(l.key) ?? 0 })))
   const descuentoCent = calcularDescuento(subtotalVenta, descuento)
   // Un monto fijo puede quedar más grande que el total si después se sacan productos: se avisa y no deja confirmar.
   const descuentoExcedido = descuentoCent > subtotalVenta
   const total = Math.max(0, subtotalVenta - descuentoCent)
-  const docenas = lineas.reduce((t, l) => t + l.cantidad, 0)
+  const unidades = lineas.reduce((t, l) => t + l.cantidad, 0)
 
   if (cfg.cargando || todos.cargando || stock.cargando) return <Skeleton className="h-64" />
   if (cfg.error || todos.error || stock.error) return <ErrorState mensaje="No pudimos preparar la venta." onReintentar={() => { cfg.reintentar(); todos.reintentar(); stock.reintentar() }} />
@@ -100,7 +100,7 @@ export default function NuevaVentaPage() {
         retira_nombre: estado.retira_nombre,
         descuento,
         // Sin color: la venta usa el color del producto (un borrador viejo pudo guardar un color que ya no existe).
-        items: lineas.map((l) => ({ producto_id: l.productoId, color_id: null, cantidad: l.cantidad, unidad: 'docena', precio_cent: precios.get(l.key) })),
+        items: lineas.map((l) => ({ producto_id: l.productoId, color_id: null, cantidad: l.cantidad, unidad: 'unidad', precio_cent: precios.get(l.key) })),
       })
       borrarBorrador(usuario.id)
       navigate(`/ventas/${venta.id}`, { replace: true, state: { nueva: true } })
@@ -136,7 +136,7 @@ export default function NuevaVentaPage() {
 
             {lineas.length === 0 ? (
               <div className="rounded-tarjeta border border-dashed border-borde-fuerte bg-superficie-2/50">
-                <EmptyState icono={ShoppingBag} titulo="Todavía no agregaste productos" texto="Buscá un modelo por su código y elegí color y docenas." />
+                <EmptyState icono={ShoppingBag} titulo="Todavía no agregaste productos" texto="Buscá un modelo por su código y elegí la cantidad de unidades." />
               </div>
             ) : (
               <ul className="flex flex-col gap-2">
@@ -217,7 +217,7 @@ export default function NuevaVentaPage() {
         <aside aria-label="Resumen de la venta" className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t border-borde bg-superficie/95 px-4 py-3 shadow-[0_-8px_24px_-12px_rgb(42_34_48/0.15)] backdrop-blur-md md:bottom-4 md:mx-0 md:rounded-tarjeta md:border md:shadow-elevada lg:top-24 lg:bottom-auto lg:p-5">
           <h2 className="mb-4 hidden text-lg lg:block">Resumen</h2>
           <dl className="mb-4 hidden flex-col gap-2 text-sm lg:flex">
-            <div className="flex justify-between gap-3"><dt className="flex items-center gap-2 text-texto-suave"><ShoppingBag size={16} strokeWidth={1.75} aria-hidden /> Docenas</dt><dd className="font-medium tabular-nums">{textoCantidad(docenas)}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="flex items-center gap-2 text-texto-suave"><ShoppingBag size={16} strokeWidth={1.75} aria-hidden /> Unidades</dt><dd className="font-medium tabular-nums">{textoCantidad(unidades)}</dd></div>
             <div className="flex justify-between gap-3"><dt className="flex items-center gap-2 text-texto-suave"><CreditCard size={16} strokeWidth={1.75} aria-hidden /> Pago</dt><dd className="font-medium">{estado.metodo_pago === 'efectivo' ? 'Efectivo' : 'Transferencia'}</dd></div>
             <div className="flex justify-between gap-3"><dt className="flex items-center gap-2 text-texto-suave"><Truck size={16} strokeWidth={1.75} aria-hidden /> Entrega</dt><dd className="font-medium">{METODOS_ENTREGA[estado.metodo_entrega] ?? '—'}</dd></div>
             <div className="flex justify-between gap-3"><dt className="flex items-center gap-2 text-texto-suave"><User size={16} strokeWidth={1.75} aria-hidden /> Cliente</dt><dd className="truncate font-medium">{estado.cliente_nombre || '—'}</dd></div>
@@ -242,7 +242,7 @@ export default function NuevaVentaPage() {
           )}
           <div className="flex items-center justify-between gap-3 lg:flex-col lg:items-stretch lg:border-t lg:border-borde lg:pt-4">
             <div className="lg:flex lg:items-baseline lg:justify-between">
-              <p className="text-xs text-texto-suave lg:text-sm"><span className="lg:hidden">{textoCantidad(docenas)} {docenas === 1 ? 'docena' : 'docenas'} · </span>Total</p>
+              <p className="text-xs text-texto-suave lg:text-sm"><span className="lg:hidden">{textoCantidad(unidades)} {unidades === 1 ? 'unidad' : 'unidades'} · </span>Total</p>
               <p className="whitespace-nowrap font-titulo text-2xl font-semibold tabular-nums lg:text-3xl" aria-live="polite">{formatear(total, estado.moneda)}</p>
             </div>
             <Button tamano="lg" cargando={confirmando} deshabilitado={lineas.length === 0} onClick={alConfirmar} className="whitespace-nowrap">Confirmar venta</Button>
@@ -267,7 +267,7 @@ export default function NuevaVentaPage() {
       )}
 
       <Modal abierto={pidiendoConfirmacion} onCerrar={() => setPidiendoConfirmacion(false)} titulo="Stock insuficiente">
-        <p className="mb-5 text-sm text-texto-suave">Algún color tiene menos docenas que las pedidas. Si confirmás, el stock de ese color quedará en negativo hasta que se cargue mercadería. ¿Confirmar igual?</p>
+        <p className="mb-5 text-sm text-texto-suave">Algún producto tiene menos unidades que las pedidas. Si confirmás, el stock de ese producto quedará en negativo hasta que se cargue mercadería. ¿Confirmar igual?</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variante="fantasma" onClick={() => setPidiendoConfirmacion(false)}>Revisar</Button>
           <Button onClick={confirmar}>Sí, confirmar</Button>

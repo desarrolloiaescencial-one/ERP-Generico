@@ -63,11 +63,11 @@ const venta = (extra = {}) => {
     metodo_pago: 'efectivo',
     cliente_nombre: 'Ana',
     cliente_telefono: '',
-    total_cent: 2 * 10000 + 1 * 5000,
+    total_cent: 24 * 1000 + 12 * 500,
     creada_en: '2026-10-08T15:00:00Z',
     items: [
-      { id: uuid(), producto_id: PROD, color_id: ROJO, codigo: 'MN-001', nombre: 'Blusa', color_nombre: 'Rojo', cantidad: 2, unidad: 'docena', unidades: 24, precio_cent: 10000, subtotal_cent: 20000 },
-      { id: uuid(), producto_id: PROD, color_id: AZUL, codigo: 'MN-001', nombre: 'Blusa', color_nombre: 'Azul', cantidad: 1, unidad: 'docena', unidades: 12, precio_cent: 5000, subtotal_cent: 5000 },
+      { id: uuid(), producto_id: PROD, color_id: ROJO, codigo: 'MN-001', nombre: 'Blusa', color_nombre: 'Rojo', cantidad: 24, unidad: 'unidad', unidades: 24, precio_cent: 1000, subtotal_cent: 24000 },
+      { id: uuid(), producto_id: PROD, color_id: AZUL, codigo: 'MN-001', nombre: 'Blusa', color_nombre: 'Azul', cantidad: 12, unidad: 'unidad', unidades: 12, precio_cent: 500, subtotal_cent: 6000 },
     ],
     movimientos: [
       { id: uuid(), producto_id: PROD, color_id: ROJO, delta: -24, motivo: 'NV-AM-0001', creado_en: '2026-10-08T15:00:00Z' },
@@ -101,7 +101,7 @@ beforeAll(async () => {
   await como(U.admin, () =>
     q('select erp_guardar_producto($1::jsonb)', [
       JSON.stringify({
-        id: PROD, codigo: 'MN-001', nombre: 'Blusa', categoria: { id: CAT, nombre: 'BLUSAS', orden: 1 }, descripcion: 'x', precio_docena_usd_cent: 10000, nuevo: true, activo: true,
+        id: PROD, codigo: 'MN-001', nombre: 'Blusa', categoria: { id: CAT, nombre: 'BLUSAS', orden: 1 }, descripcion: 'x', precio_usd_cent: 10000, nuevo: true, activo: true,
         colores: [{ id: ROJO, nombre: 'Rojo', hex: '#c00', orden: 0 }],
         fotos: [{ id: uuid(), orden: 0, ruta: 'MN-001/a.jpg' }, { id: uuid(), orden: 1, ruta: 'MN-001/b.jpg' }],
       }),
@@ -180,13 +180,13 @@ describe('alta de usuarios', () => {
 
 describe('catálogo', () => {
   it('guardar_producto: la encargada de depósito puede, un vendedor no', async () => {
-    const p = JSON.stringify({ id: uuid(), codigo: 'MN-002', nombre: 'Falda', categoria: null, precio_docena_usd_cent: 5000, colores: [], fotos: [] })
+    const p = JSON.stringify({ id: uuid(), codigo: 'MN-002', nombre: 'Falda', categoria: null, precio_usd_cent: 5000, colores: [], fotos: [] })
     await como(U.monica, () => q('select erp_guardar_producto($1::jsonb)', [p]))
     await expect(como(U.alex, () => q('select erp_guardar_producto($1::jsonb)', [p]))).rejects.toThrow(/no puede modificar el catálogo/)
   })
 
   it('un producto tiene un solo color', async () => {
-    const p = JSON.stringify({ id: uuid(), codigo: 'MN-051', nombre: 'Top', categoria: null, precio_docena_usd_cent: 3000, colores: [{ id: uuid(), nombre: 'Verde' }, { id: uuid(), nombre: 'Rojo' }], fotos: [] })
+    const p = JSON.stringify({ id: uuid(), codigo: 'MN-051', nombre: 'Top', categoria: null, precio_usd_cent: 3000, colores: [{ id: uuid(), nombre: 'Verde' }, { id: uuid(), nombre: 'Rojo' }], fotos: [] })
     await expect(como(U.admin, () => q('select erp_guardar_producto($1::jsonb)', [p]))).rejects.toThrow(/un solo color/)
   })
 
@@ -194,7 +194,7 @@ describe('catálogo', () => {
     const prod = uuid()
     const verde = uuid()
     const amarillo = uuid()
-    const base = { id: prod, codigo: 'MN-050', nombre: 'Short', categoria: null, precio_docena_usd_cent: 3000 }
+    const base = { id: prod, codigo: 'MN-050', nombre: 'Short', categoria: null, precio_usd_cent: 3000 }
     await como(U.admin, () => q('select erp_guardar_producto($1::jsonb)', [JSON.stringify({ ...base, colores: [{ id: amarillo, nombre: 'Amarillo' }], fotos: [{ id: uuid(), orden: 0, ruta: 'a.jpg' }, { id: uuid(), orden: 1, ruta: 'b.jpg' }] })]))
     await como(U.admin, () => q('select erp_guardar_producto($1::jsonb)', [JSON.stringify({ ...base, colores: [{ id: verde, nombre: 'Verde' }], fotos: [{ id: uuid(), orden: 0, ruta: 'c.jpg' }] })]))
     const colores = await q('select nombre, eliminado from erp_producto_colores where producto_id = $1 order by nombre', [prod])
@@ -252,6 +252,12 @@ describe('registrar_venta', () => {
     await expect(registrar(null, venta())).rejects.toThrow(/No autenticado|permission denied/)
     await expect(registrar(U.alex, venta({ items: [], total_cent: 0 }))).rejects.toThrow(/no tiene productos/)
     await expect(registrar(U.alex, venta({ total_cent: 1 }))).rejects.toThrow(/no coincide/)
+    const porDocena = venta({ numero: 'NV-AM-0097' })
+    porDocena.items[0] = { ...porDocena.items[0], unidad: 'docena', cantidad: 2, unidades: 24, precio_cent: 12000 }
+    await expect(registrar(U.alex, porDocena)).rejects.toThrow(/Solo se vende por unidad/)
+    const fraccion = venta({ numero: 'NV-AM-0098', total_cent: 24 * 1000 + 12 * 500 + 500 })
+    fraccion.items[0] = { ...fraccion.items[0], cantidad: 24.5, subtotal_cent: 24500 }
+    await expect(registrar(U.alex, fraccion)).rejects.toThrow(/Solo se vende por unidad/)
     const malo = venta()
     malo.movimientos[0].delta = 24
     await expect(registrar(U.alex, malo)).rejects.toThrow(/debe restar stock/)
@@ -260,7 +266,7 @@ describe('registrar_venta', () => {
   })
 
   it('descuento: solo administración y encargadas de tienda y de ventas; exige que el total cierre y rechaza lo incoherente', async () => {
-    const subtotal = 2 * 10000 + 1 * 5000
+    const subtotal = 24 * 1000 + 12 * 500
     const numero = (n) => `NV-AM-07${n}`
     const fila = async (id) => (await q('select descuento_modo, descuento_porcentaje::float as pct, descuento_cent::int as cent, total_cent::int as total from erp_ventas where id = $1', [id]))[0]
 
@@ -274,9 +280,9 @@ describe('registrar_venta', () => {
     await registrar(U.paula, monto)
     expect(await fila(monto.id)).toEqual({ descuento_modo: 'monto', pct: null, cent: 1000, total: subtotal - 1000 })
 
-    const pct = venta({ vendedor_id: U.julia, numero: numero(2), descuento_modo: 'porcentaje', descuento_porcentaje: 12.5, descuento_cent: 3125, total_cent: subtotal - 3125 })
+    const pct = venta({ vendedor_id: U.julia, numero: numero(2), descuento_modo: 'porcentaje', descuento_porcentaje: 12.5, descuento_cent: 3750, total_cent: subtotal - 3750 })
     await registrar(U.julia, pct)
-    expect(await fila(pct.id)).toEqual({ descuento_modo: 'porcentaje', pct: 12.5, cent: 3125, total: subtotal - 3125 })
+    expect(await fila(pct.id)).toEqual({ descuento_modo: 'porcentaje', pct: 12.5, cent: 3750, total: subtotal - 3750 })
 
     const adm = venta({ numero: numero(10), descuento_modo: 'monto', descuento_cent: 500, total_cent: subtotal - 500 })
     await registrar(U.admin, adm)
@@ -335,13 +341,13 @@ describe('anular_venta', () => {
 describe('descontar_venta', () => {
   const descontar = (u, p) => como(u, () => q('select erp_descontar_venta($1::jsonb)', [JSON.stringify(p)]))
   const fila = async (id) => (await q('select descuento_modo as modo, descuento_porcentaje::float as pct, descuento_cent::int as cent, total_cent::int as total, descuento_por as por, descuento_por_nombre as nombre, descuento_en as en from erp_ventas where id = $1', [id]))[0]
-  const subtotal = 2 * 10000 + 1 * 5000
+  const subtotal = 24 * 1000 + 12 * 500
 
   it('la encargada descuenta la nota de un vendedor; queda quién y cuándo; cambiar y quitar recalculan el total', async () => {
     const v = venta({ numero: 'NV-AM-0081' })
     await registrar(U.alex, v)
-    await descontar(U.paula, { id: v.id, descuento_modo: 'porcentaje', descuento_porcentaje: 10, descuento_cent: 2500, descuento_en: '2026-10-08T17:00:00Z' })
-    expect(await fila(v.id)).toEqual({ modo: 'porcentaje', pct: 10, cent: 2500, total: subtotal - 2500, por: U.paula, nombre: 'Paula Acosta', en: new Date('2026-10-08T17:00:00Z') })
+    await descontar(U.paula, { id: v.id, descuento_modo: 'porcentaje', descuento_porcentaje: 10, descuento_cent: 3000, descuento_en: '2026-10-08T17:00:00Z' })
+    expect(await fila(v.id)).toEqual({ modo: 'porcentaje', pct: 10, cent: 3000, total: subtotal - 3000, por: U.paula, nombre: 'Paula Acosta', en: new Date('2026-10-08T17:00:00Z') })
     // Cambiarlo: el subtotal sale de lo que suman los productos, no del total ya descontado. Idempotente.
     const monto = { id: v.id, descuento_modo: 'monto', descuento_cent: 1000, descuento_en: '2026-10-08T18:00:00Z' }
     await descontar(U.julia, monto)
@@ -356,7 +362,7 @@ describe('descontar_venta', () => {
     const SECCION = esquema.slice(esquema.indexOf('-- ── 2026-11-07 · Descuentos'))
     // Base de producción antes de esta migración: sin las columnas ni el trigger, con ventas de vendedores con y sin descuento y una anulada.
     await db.exec('drop trigger erp_ventas_autor_descuento on erp_ventas; alter table erp_ventas drop column descuento_por, drop column descuento_por_nombre, drop column descuento_en')
-    const conDesc = venta({ numero: 'NV-AM-0091', descuento_modo: 'porcentaje', descuento_porcentaje: 10, descuento_cent: 2500, total_cent: subtotal - 2500 })
+    const conDesc = venta({ numero: 'NV-AM-0091', descuento_modo: 'porcentaje', descuento_porcentaje: 10, descuento_cent: 3000, total_cent: subtotal - 3000 })
     const sinDesc = venta({ numero: 'NV-AM-0092' })
     const anulada = venta({ numero: 'NV-AM-0093', descuento_modo: 'monto', descuento_cent: 700, total_cent: subtotal - 700 })
     // Como en producción: las notas con descuento las registró la administración (a nombre de quien vendió).
@@ -448,15 +454,15 @@ describe('catálogo público (sin login)', () => {
 
   it('no expone stock, costos ni datos internos', async () => {
     const [fila] = await como(null, () => q("select * from erp_catalogo_publico where codigo = 'MN-001'"))
-    expect(Object.keys(fila).sort()).toEqual(['categoria', 'codigo', 'colores', 'descripcion', 'fotos', 'id', 'nombre', 'nuevo', 'precio_docena_usd_cent'])
+    expect(Object.keys(fila).sort()).toEqual(['categoria', 'codigo', 'colores', 'descripcion', 'fotos', 'id', 'nombre', 'nuevo', 'precio_usd_cent'])
   })
 
   it('el precio solo aparece si la administración lo habilita; los productos dados de baja no aparecen', async () => {
-    const precio = async () => (await como(null, () => q("select precio_docena_usd_cent as p from erp_catalogo_publico where codigo = 'MN-001'")))[0].p
+    const precio = async () => (await como(null, () => q("select precio_usd_cent as p from erp_catalogo_publico where codigo = 'MN-001'")))[0].p
     expect(await precio()).toBeNull()
     await como(U.admin, () => q("update erp_config set valor = 'true' where clave = 'mostrar_precios_publico'"))
     expect(await precio()).toBe(10000)
-    const p = JSON.stringify({ id: PROD, codigo: 'MN-001', nombre: 'Blusa', categoria: null, precio_docena_usd_cent: 10000, activo: false, colores: [{ id: ROJO, nombre: 'Rojo' }], fotos: [] })
+    const p = JSON.stringify({ id: PROD, codigo: 'MN-001', nombre: 'Blusa', categoria: null, precio_usd_cent: 10000, activo: false, colores: [{ id: ROJO, nombre: 'Rojo' }], fotos: [] })
     await como(U.admin, () => q('select erp_guardar_producto($1::jsonb)', [p]))
     expect(await como(null, () => q("select 1 from erp_catalogo_publico where codigo = 'MN-001'"))).toHaveLength(0)
   })
@@ -476,28 +482,26 @@ describe('storage de fotos', () => {
 describe('stock por producto y un solo color (corrección de datos al aplicar el esquema)', () => {
   it('una venta sin color descuenta stock del producto', async () => {
     const v = venta({ numero: 'NV-AM-0900' })
-    v.items = [{ id: uuid(), producto_id: PROD, color_id: null, codigo: 'MN-001', nombre: 'Blusa', color_nombre: '', cantidad: 1, unidad: 'docena', unidades: 12, precio_cent: 100, subtotal_cent: 100 }]
+    v.items = [{ id: uuid(), producto_id: PROD, color_id: null, codigo: 'MN-001', nombre: 'Blusa', color_nombre: '', cantidad: 12, unidad: 'unidad', unidades: 12, precio_cent: 100, subtotal_cent: 1200 }]
     v.movimientos = [{ id: uuid(), producto_id: PROD, color_id: null, delta: -12, motivo: v.numero, creado_en: v.creada_en }]
-    v.total_cent = 100
+    v.total_cent = 1200
     await registrar(U.alex, v)
     expect(await q('select color_id, delta from erp_movimientos_stock where venta_id = $1', [v.id])).toEqual([{ color_id: null, delta: -12 }])
   })
 
-  it('deja el primer color y redondea el stock a la media docena más cercana; correrlo de nuevo no cambia nada', async () => {
+  it('deja el primer color y no toca el stock (se vende por unidad); correrlo de nuevo no cambia nada', async () => {
     const prod = uuid()
     const [c1, c2] = [uuid(), uuid()]
-    await q("insert into erp_productos (id, codigo, nombre, precio_docena_usd_cent) values ($1, 'MN-090', 'Viejo', 1000)", [prod])
+    await q("insert into erp_productos (id, codigo, nombre, precio_usd_cent) values ($1, 'MN-090', 'Viejo', 1000)", [prod])
     await q("insert into erp_producto_colores (id, producto_id, nombre, orden) values ($1, $3, 'Negro', 0), ($2, $3, 'Rojo', 1)", [c1, c2, prod])
-    // 64 + 30 = 94 prendas = 7,83 docenas → 8 docenas (96).
-    await q("insert into erp_movimientos_stock (id, producto_id, color_id, tipo, delta, creado_en) values (gen_random_uuid(), $1, $2, 'entrada', 64, now()), (gen_random_uuid(), $1, $3, 'entrada', 30, now())", [prod, c1, c2])
+    await q("insert into erp_movimientos_stock (id, producto_id, color_id, tipo, delta, creado_en) values (gen_random_uuid(), $1, $2, 'entrada', 64, now()), (gen_random_uuid(), $1, $3, 'entrada', 31, now())", [prod, c1, c2])
     await db.exec(esquema)
     expect(await q('select nombre from erp_producto_colores where producto_id = $1 and not eliminado', [prod])).toEqual([{ nombre: 'Negro' }])
     const total = async () => (await q('select sum(delta)::int as s from erp_movimientos_stock where producto_id = $1', [prod]))[0].s
-    expect(await total()).toBe(96)
-    expect(await q("select delta, motivo from erp_movimientos_stock where producto_id = $1 and tipo = 'ajuste'", [prod])).toEqual([{ delta: 2, motivo: 'Redondeo a media docena' }])
+    expect(await total()).toBe(95)
     await db.exec(esquema)
-    expect(await total()).toBe(96)
-    expect((await q('select count(*)::int as n from erp_movimientos_stock where producto_id = $1', [prod]))[0].n).toBe(3)
+    expect(await total()).toBe(95)
+    expect((await q('select count(*)::int as n from erp_movimientos_stock where producto_id = $1', [prod]))[0].n).toBe(2)
   })
 })
 

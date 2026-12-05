@@ -13,7 +13,7 @@ export const esquemaProducto = z.object({
   nombre: z.string().trim().min(1, 'El nombre es obligatorio.'),
   categoria_id: z.string().min(1, 'Elegí una categoría.'),
   descripcion: z.string().trim().default(''),
-  precio_docena_usd_cent: z.number().int('El precio debe estar en centavos enteros.').min(0, 'El precio no puede ser negativo.'),
+  precio_usd_cent: z.number().int('El precio debe estar en centavos enteros.').min(0, 'El precio no puede ser negativo.'),
   activo: z.boolean().default(true),
   nuevo: z.boolean().default(false),
   // Una foto es una ruta (dirección en Supabase Storage) o un blob recién elegido en el dispositivo (se sube al sincronizar).

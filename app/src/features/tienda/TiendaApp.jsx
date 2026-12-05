@@ -71,7 +71,7 @@ function Marco({ children }) {
   const primeraCarga = c.cargando && !config && !c.error
 
   useEffect(() => {
-    document.title = `Catálogo mayorista · ${nombre}`
+    document.title = `Catálogo · ${nombre}`
   }, [nombre])
 
   useEffect(() => {

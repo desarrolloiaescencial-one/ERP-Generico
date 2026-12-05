@@ -51,7 +51,7 @@ export default function ProductoFicha({ productoId, publico = false, compacta = 
             {!p.activo && <Badge>Dado de baja</Badge>}
           </div>
           <h2 className="text-2xl leading-tight md:text-3xl">{p.nombre}</h2>
-          {mostrarPrecio && <Precio usdCent={p.precio_docena_usd_cent} equivalentes={!publico} className="text-lg" />}
+          {mostrarPrecio && <Precio usdCent={p.precio_usd_cent} equivalentes={!publico} className="text-lg" />}
         </header>
 
         <section aria-label={publico ? 'Color' : 'Color y stock'} className="flex flex-col gap-2">

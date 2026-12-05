@@ -3,8 +3,8 @@ import { estadoStock } from '../../lib/stock.js'
 
 const TONO = { agotado: 'text-error', bajo: 'text-alerta', ok: 'text-exito' }
 
-// Color del producto (uno, opcional, informativo) y su stock (del PRODUCTO, en docenas).
-// stock: prendas del producto, o null para no mostrarlo (vista pública).
+// Color del producto (uno, opcional, informativo) y su stock (del PRODUCTO, en unidades).
+// stock: unidades del producto, o null para no mostrarlo (vista pública).
 export default function ColorStock({ colores, stock = null, umbral = 24, className }) {
   const color = colores[0]
   const est = stock === null ? null : estadoStock(stock, umbral)

@@ -61,7 +61,7 @@ export function QuienesSomosPage() {
   const config = useConfigTienda().datos
   const t = textosDe(config)
   const locales = validarLocales(config?.locales).valor
-  const wa = useWhatsappPrincipal('Hola, quiero consultar por el catálogo mayorista.')
+  const wa = useWhatsappPrincipal('Hola, quiero consultar por el catálogo.')
   const [primero, ...resto] = t('quienes_somos')
   const ofrecemos = t('quienes.ofrecemos')
   const trabajamos = t('quienes.trabajamos')
@@ -166,7 +166,7 @@ export function AyudaPage() {
   const t = textosDe(config)
   const pasos = t('como_comprar')
   const preguntas = t('ayuda.preguntas')
-  const wa = useWhatsappPrincipal('Hola, tengo una consulta sobre el catálogo mayorista.')
+  const wa = useWhatsappPrincipal('Hola, tengo una consulta sobre el catálogo.')
   const [busqueda, setBusqueda] = useState('')
   const [abiertas, setAbiertas] = useState(() => new Set())
 
@@ -255,7 +255,7 @@ export function ContactoPage() {
   const locales = validarLocales(config?.locales).valor
   const horarios = validarHorarios(config?.horarios).valor
   const contarnos = t('contacto.contarnos')
-  const wa = useWhatsappPrincipal('Hola, quiero consultar por el catálogo mayorista.')
+  const wa = useWhatsappPrincipal('Hola, quiero consultar por el catálogo.')
   const vacio = !locales.length && !horarios.length && !vendedores.length && !wa
 
   return (
@@ -278,7 +278,7 @@ export function ContactoPage() {
                     <p className="t-suave text-sm">Atención por WhatsApp</p>
                   </div>
                   <a
-                    href={enlaceWhatsApp(c.telefono, 'Hola, quiero consultar por el catálogo mayorista.')}
+                    href={enlaceWhatsApp(c.telefono, 'Hola, quiero consultar por el catálogo.')}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Escribir por WhatsApp a ${c.nombre}`}

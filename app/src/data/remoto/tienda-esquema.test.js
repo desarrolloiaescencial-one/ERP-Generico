@@ -66,7 +66,7 @@ describe('tienda_schema.sql sobre el esquema real del sistema', () => {
     await db.query(`insert into erp_categorias (id, nombre, orden) values ($1, 'Blusas', 1)`, [cat])
     const prod = (n, codigo, activo) =>
       db.query(
-        `insert into erp_productos (id, codigo, nombre, categoria_id, descripcion, precio_docena_usd_cent, nuevo, activo)
+        `insert into erp_productos (id, codigo, nombre, categoria_id, descripcion, precio_usd_cent, nuevo, activo)
          values ($1, $2, $3, $4, 'desc', 12000, false, $5)`,
         [P(n), codigo, `Modelo ${codigo}`, cat, activo],
       )
@@ -106,9 +106,9 @@ describe('tienda_schema.sql sobre el esquema real del sistema', () => {
 
   describe('catálogo público', () => {
     it('muestra solo activos con foto y no ocultos, sin precio si la administración no lo habilitó', async () => {
-      const filas = await como(db, null, () => q(db, `select codigo, precio_docena_usd_cent, fotos from tienda_catalogo_publico order by codigo`))
+      const filas = await como(db, null, () => q(db, `select codigo, precio_usd_cent, fotos from tienda_catalogo_publico order by codigo`))
       expect(filas.map((f) => f.codigo)).toEqual(['P1', 'P4'])
-      expect(filas.every((f) => f.precio_docena_usd_cent === null)).toBe(true)
+      expect(filas.every((f) => f.precio_usd_cent === null)).toBe(true)
       expect(filas[0].fotos).toEqual(['https://x.test/1.jpg'])
     })
 
@@ -123,14 +123,14 @@ describe('tienda_schema.sql sobre el esquema real del sistema', () => {
 
     it('el precio sale solo con mostrar_precios_publico', async () => {
       await db.query(`update erp_config set valor = 'true'::jsonb where clave = 'mostrar_precios_publico'`)
-      const f = await como(db, null, () => q(db, `select precio_docena_usd_cent from tienda_catalogo_publico where codigo = 'P1'`))
-      expect(f[0].precio_docena_usd_cent).toBe(12000)
+      const f = await como(db, null, () => q(db, `select precio_usd_cent from tienda_catalogo_publico where codigo = 'P1'`))
+      expect(f[0].precio_usd_cent).toBe(12000)
       await db.query(`update erp_config set valor = 'false'::jsonb where clave = 'mostrar_precios_publico'`)
     })
 
     it('expone solo la lista blanca de columnas: sin stock, costos, colores ni personas', async () => {
       const cols = (await q(db, `select column_name from information_schema.columns where table_name = 'tienda_catalogo_publico' order by ordinal_position`)).map((c) => c.column_name)
-      expect(cols).toEqual(['id', 'codigo', 'nombre', 'categoria_id', 'categoria', 'descripcion', 'nuevo', 'precio_docena_usd_cent', 'fotos'])
+      expect(cols).toEqual(['id', 'codigo', 'nombre', 'categoria_id', 'categoria', 'descripcion', 'nuevo', 'precio_usd_cent', 'fotos'])
     })
   })
 

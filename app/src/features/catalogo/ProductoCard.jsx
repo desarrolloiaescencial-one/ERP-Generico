@@ -19,7 +19,7 @@ export default function ProductoCard({ producto, onAbrir, mostrarPrecio = true, 
       </span>
       <span className="flex flex-col gap-0.5 px-0.5">
         <span className="line-clamp-2 text-[0.9375rem] font-medium leading-snug group-hover:text-tinta">{producto.nombre}</span>
-        {mostrarPrecio && <Precio usdCent={producto.precio_docena_usd_cent} className="text-sm" />}
+        {mostrarPrecio && <Precio usdCent={producto.precio_usd_cent} className="text-sm" />}
       </span>
     </button>
   )

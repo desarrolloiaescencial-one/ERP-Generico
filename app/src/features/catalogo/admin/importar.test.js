@@ -15,7 +15,7 @@ describe('plantilla y lectura de Excel', () => {
   it('exporta todos los productos, los lee de vuelta y todos quedan como "actualizar", sin duplicar', async () => {
     const todos = await productos.listar()
     const blob = await crearPlantilla(
-      todos.map((p) => ({ codigo: p.codigo, nombre: p.nombre, categoria: 'LINO', precio: p.precio_docena_usd_cent / 100, color: p.colores[0]?.nombre ?? '' })),
+      todos.map((p) => ({ codigo: p.codigo, nombre: p.nombre, categoria: 'LINO', precio: p.precio_usd_cent / 100, color: p.colores[0]?.nombre ?? '' })),
     )
     const filas = await leerExcel(await blob.arrayBuffer())
     expect(filas).toHaveLength(CANTIDAD_PRODUCTOS)
@@ -30,7 +30,7 @@ describe('plantilla y lectura de Excel', () => {
     const filas = await leerExcel(await (await crearPlantilla()).arrayBuffer())
     const plan = planificar(filas, new Map())
     expect(plan.map((p) => [p.accion, p.datos.codigo])).toEqual([['crear', 'MN-001'], ['crear', 'MN-002'], ['crear', 'MN-003']])
-    expect(plan[1].datos.precio_docena_usd_cent).toBe(15050)
+    expect(plan[1].datos.precio_usd_cent).toBe(1250)
   })
 
   it('pide la plantilla si faltan columnas', async () => {
@@ -55,7 +55,7 @@ describe('planificar', () => {
       new Map(),
     )
     expect(plan.map((p) => p.accion)).toEqual(['crear', 'error', 'error', 'error', 'error', 'error'])
-    expect(plan[0].datos.precio_docena_usd_cent).toBe(1250)
+    expect(plan[0].datos.precio_usd_cent).toBe(1250)
     expect(plan[1].errores[0]).toMatch(/repetido/i)
   })
 
@@ -68,7 +68,7 @@ describe('planificar', () => {
       ]),
       new Map(),
     )
-    expect([a, b, c].map((x) => x.datos.precio_docena_usd_cent)).toEqual([123450, 123450, 9900])
+    expect([a, b, c].map((x) => x.datos.precio_usd_cent)).toEqual([123450, 123450, 9900])
   })
 })
 

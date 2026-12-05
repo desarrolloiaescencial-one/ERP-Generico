@@ -4,10 +4,10 @@ import ConfirmarBorrado from '../../components/ConfirmarBorrado.jsx'
 import ExportarExcel from '../../components/ExportarExcel.jsx'
 import FiltroMoneda from '../../components/FiltroMoneda.jsx'
 import { Avatar, Badge, Button, Dato, Encabezado, EmptyState, ErrorState, Select, Skeleton, Tabs, TARJETA, useToast } from '../../components/ui/index.js'
-import { usePerfiles, useVentasConItems } from '../../data/hooks.js'
+import { useConfig, usePerfiles, useVentasConItems } from '../../data/hooks.js'
 import { ventas as repoVentas } from '../../data/repos/index.js'
-import { comisionDeDocenas, comisionesPorVendedor, COMISION_DOCENA_USD_CENT, docenasDe } from '../../lib/comisiones.js'
-import { textoCantidad } from '../../lib/docenas.js'
+import { comisionDeUnidades, comisionesPorVendedor, montoComision, unidadesDe } from '../../lib/comisiones.js'
+import { textoCantidad } from '../../lib/unidades.js'
 import { etiquetaDe, nombreArchivo, textoMonedas } from '../../lib/excel.js'
 import { fechaCorta } from '../../lib/fechas.js'
 import { formatear, META_MONEDA, MONEDAS, totalesPorMoneda } from '../../lib/moneda.js'
@@ -19,7 +19,7 @@ import { libroComisiones } from './exportarComisiones.js'
 const filtrarPorEstado = (lista, estado) =>
   estado === 'pendientes' ? lista.filter((v) => !v.comision_pagada) : estado === 'pagadas' ? lista.filter((v) => !!v.comision_pagada) : lista
 
-// Comisión por vendedor (lib/comisiones.js): USD 1 por docena, USD 0,50 por media docena, siempre en dólares.
+// Comisión por vendedor (lib/comisiones.js): monto fijo en USD por unidad vendida (se define en Ajustes).
 // Las anuladas no suman. Lo vendido se muestra separado por moneda: nunca se suman monedas distintas.
 // Admin/superadmin marcan comisiones como pagadas o las eliminan de la pantalla (solo se ocultan: la nota no se toca).
 export default function ComisionesPage() {
@@ -43,6 +43,8 @@ export default function ComisionesPage() {
     vendedor_id: verTodas ? vendedorId || undefined : usuario.id,
   })
   const equipo = usePerfiles({ soloActivos: false })
+  const cfg = useConfig()
+  const monto = montoComision(cfg.datos)
 
   const visibles = useMemo(() => (ventas.datos ?? []).filter((v) => !v.comision_oculta), [ventas.datos])
   const conteoPagadas = visibles.filter((v) => !!v.comision_pagada).length
@@ -50,10 +52,10 @@ export default function ComisionesPage() {
   const filas = useMemo(() => {
     if (!equipo.datos) return []
     const nombre = new Map(equipo.datos.map((p) => [p.id, p.nombre]))
-    return comisionesPorVendedor(filtrarPorEstado(visibles, estadoComision))
+    return comisionesPorVendedor(filtrarPorEstado(visibles, estadoComision), monto)
       .map((f) => ({ ...f, nombre: nombre.get(f.vendedor_id) ?? f.ventas[0]?.vendedor_nombre ?? '—', totales: totalesPorMoneda(f.ventas) }))
       .sort((a, b) => b.comision_usd_cent - a.comision_usd_cent || a.nombre.localeCompare(b.nombre, 'es'))
-  }, [visibles, estadoComision, equipo.datos])
+  }, [visibles, estadoComision, equipo.datos, monto])
 
   const alternar = (id) =>
     setExpandidos((prev) => {
@@ -107,11 +109,11 @@ export default function ComisionesPage() {
       ['Estado comisión', etiquetaDe(opcEstadoExportar, x.estado_comision)],
       ['Monedas', textoMonedas(x.monedas, MONEDAS)],
     ]
-    return { libro: libroComisiones(lista, nombres, filtrosTexto), nombre: nombreArchivo('comisiones') }
+    return { libro: libroComisiones(lista, nombres, filtrosTexto, monto), nombre: nombreArchivo('comisiones') }
   }
 
   const totalComision = filas.reduce((t, f) => t + f.comision_usd_cent, 0)
-  const totalDocenas = filas.reduce((t, f) => t + f.docenas, 0)
+  const totalUnidades = filas.reduce((t, f) => t + f.unidades, 0)
   const cargando = ventas.cargando || equipo.cargando
   const estados = [
     { valor: 'pendientes', etiqueta: `No pagadas (${visibles.length - conteoPagadas})` },
@@ -128,7 +130,7 @@ export default function ComisionesPage() {
     <div className="flex flex-col gap-6">
       <Encabezado
         titulo={verTodas ? 'Comisiones' : 'Mi comisión'}
-        descripcion={`Docena = ${formatear(COMISION_DOCENA_USD_CENT, 'usd')} · media docena = ${formatear(COMISION_DOCENA_USD_CENT / 2, 'usd')}. Siempre en dólares; las ventas anuladas no suman.`}
+        descripcion={`${formatear(monto, 'usd')} por unidad vendida (se cambia en Ajustes). Siempre en dólares; las ventas anuladas no suman.`}
         acciones={<ExportarExcel titulo="Exportar comisiones a Excel" periodo monedas campos={camposExportar} generar={generarExcel} />}
       />
 
@@ -152,7 +154,7 @@ export default function ComisionesPage() {
         <>
           <section aria-label="Resumen" className="grid grid-cols-2 gap-3">
             <Dato etiqueta={tituloTotal} valor={formatear(totalComision, 'usd')} icono={DollarSign} tono={estadoComision === 'pagadas' ? 'info' : 'exito'} />
-            <Dato etiqueta="Docenas vendidas" valor={textoCantidad(totalDocenas)} icono={Package} />
+            <Dato etiqueta="Unidades vendidas" valor={textoCantidad(totalUnidades)} icono={Package} />
           </section>
           {moneda && (
             <p className="-mt-3 flex items-center gap-2 text-xs text-texto-suave">
@@ -182,7 +184,7 @@ export default function ComisionesPage() {
                           {idsPendientes.length === 0 && idsPagadas.length > 0 && <Badge tono="exito">Al día</Badge>}
                         </div>
                         <p className="text-sm text-texto-suave tabular-nums">
-                          {f.ventas.length} {f.ventas.length === 1 ? 'venta' : 'ventas'} · {textoCantidad(f.docenas)} {f.docenas === 1 ? 'docena' : 'docenas'}
+                          {f.ventas.length} {f.ventas.length === 1 ? 'venta' : 'ventas'} · {textoCantidad(f.unidades)} {f.unidades === 1 ? 'unidad' : 'unidades'}
                         </p>
                       </div>
                       <div className="text-right">
@@ -224,7 +226,7 @@ export default function ComisionesPage() {
                     {abierto && (
                       <ul className="flex flex-col divide-y divide-borde rounded-control border border-borde bg-superficie-2/50 px-3">
                         {f.ventas.map((v) => {
-                          const docenas = docenasDe(v.items)
+                          const unidades = unidadesDe(v.items)
                           return (
                             <li key={v.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                               <div className="min-w-0 flex-1">
@@ -234,11 +236,11 @@ export default function ComisionesPage() {
                                   <Badge tono={v.comision_pagada ? 'exito' : 'alerta'}>{v.comision_pagada ? 'Pagada' : 'Pendiente'}</Badge>
                                 </div>
                                 <p className="truncate text-xs text-texto-suave">
-                                  {v.cliente_nombre || 'Sin cliente'} · {textoCantidad(docenas)} {docenas === 1 ? 'docena' : 'docenas'} · Total: {formatear(v.total_cent, v.moneda)}
+                                  {v.cliente_nombre || 'Sin cliente'} · {textoCantidad(unidades)} {unidades === 1 ? 'unidad' : 'unidades'} · Total: {formatear(v.total_cent, v.moneda)}
                                 </p>
                               </div>
                               <div className="flex items-center justify-between gap-3 sm:justify-end">
-                                <span className="font-titulo text-base font-semibold tabular-nums text-exito">{formatear(comisionDeDocenas(docenas), 'usd')}</span>
+                                <span className="font-titulo text-base font-semibold tabular-nums text-exito">{formatear(comisionDeUnidades(unidades, monto), 'usd')}</span>
                                 {puedeGestionar && (
                                   <div className="flex items-center gap-1">
                                     {v.comision_pagada ? (
