@@ -59,11 +59,11 @@ Para pasar a **CERRADO estricto** haría falta un backend intermedio (Edge Funct
 
 | | |
 |---|---|
-| Estado | `en_desarrollo` — sin proyecto de Supabase todavía |
+| Estado | `en_desarrollo` — proyecto Supabase `ERP-GENERICO` (ref `qeixaocnhxnbeywosyus`, us-east-2) |
 | Tablas | `erp_perfiles`, `erp_perfiles_ci` (CI de cada persona: solo la superadmin lo lee; no se sincroniza a los celulares), `erp_categorias`, `erp_productos`, `erp_producto_colores`, `erp_producto_fotos`, `erp_ventas`, `erp_venta_items`, `erp_movimientos_stock`, `erp_config`, `erp_limpiezas` · tienda: `tienda_config`, `tienda_oculto` |
 | Vistas | `erp_catalogo_publico`, `tienda_catalogo_publico`, `tienda_ajustes_publicos`, `tienda_vendedores_publicos` |
 | Funciones principales | `erp_registrar_venta`, `erp_anular_venta`, `erp_descontar_venta`, `erp_completar_transferencia`, `erp_guardar_producto`, `erp_eliminar_productos`, `erp_borrar_ventas`, `erp_previsualizar_limpieza`, `erp_crear_usuario`, `erp_editar_usuario`, `erp_cambiar_clave`, `erp_guardar_ci`, `erp_ver_ci`, `erp_es_miembro`, `erp_es_rol`, `erp_rol_actual` |
-| GitHub | _(sin repo todavía)_ |
-| Web | _(sin publicar todavía)_ |
+| GitHub | https://github.com/desarrolloiaescencial-one/ERP-Generico |
+| Web | https://erp-generico.netlify.app (tienda en `/`, sistema en `/admin`) |
 
 *Si algo de acá quedó desactualizado respecto del `.sql`, el `.sql` manda — y hay que corregir este archivo.*

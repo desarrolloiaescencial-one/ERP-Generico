@@ -802,8 +802,8 @@ values (
   'ERP — Notas de venta y catálogo',
   'ERP de notas de venta en USD/ARS/Bs con catálogo por código, inventario y modo sin conexión (PWA).',
   '["erp_perfiles","erp_categorias","erp_productos","erp_producto_colores","erp_producto_fotos","erp_ventas","erp_venta_items","erp_movimientos_stock","erp_config","erp_limpiezas","erp_catalogo_publico (vista)","bucket:erp_productos"]'::jsonb,
-  '',
-  '',
+  'https://github.com/desarrolloiaescencial-one/ERP-Generico',
+  'https://erp-generico.netlify.app',
   'en_desarrollo'
 )
 on conflict (identificador) do update set
