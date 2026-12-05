@@ -13,6 +13,9 @@
 //   node --env-file=.env.servidor.local scripts/cargar-demo.mjs --aplicar           # carga
 //   node --env-file=.env.servidor.local scripts/cargar-demo.mjs --borrar            # prueba el borrado y revierte
 //   node --env-file=.env.servidor.local scripts/cargar-demo.mjs --borrar --aplicar  # borra
+//   … --sin-ventas --aplicar      carga todo menos las ventas
+//   … --quitar-ventas --aplicar   borra TODAS las ventas (de prueba o no) y sus movimientos de stock (ventas y anulaciones):
+//                                 el stock vuelve a lo que había sin vender. Sirve para limpiar después de cada demostración.
 // Necesita en .env.servidor.local: DATABASE_URL, PG_CA_FILE, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY y, para crear al equipo
 // de prueba, DEMO_EQUIPO_CI=florencia:<ci>,paula:<ci>,… (sus contraseñas: NUNCA en el repo, que es público).
 import { createHash } from 'node:crypto'
@@ -30,6 +33,8 @@ const FOTOS = join(AQUI, 'demo-fotos')
 const BUCKET = 'erp_productos'
 const APLICAR = process.argv.includes('--aplicar')
 const BORRAR = process.argv.includes('--borrar')
+const QUITAR_VENTAS = process.argv.includes('--quitar-ventas')
+const SIN_VENTAS = process.argv.includes('--sin-ventas')
 
 // Ids fijos por nombre (UUID v5-like): lo mismo en cada corrida.
 const uuidDe = (nombre) => {
@@ -183,7 +188,8 @@ async function cargar(c, supabaseUrl) {
 
   // 5) Ventas, como las arma la app (número por persona, precio convertido, movimientos que restan stock).
   const numeros = {}
-  for (const v of [...VENTAS].sort((a, b) => b.dias - a.dias)) {
+  const ventasACargar = SIN_VENTAS ? [] : VENTAS
+  for (const v of [...ventasACargar].sort((a, b) => b.dias - a.dias)) {
     const vendedor = P[v.quien]
     numeros[v.quien] = (numeros[v.quien] ?? 0) + 1
     const numero = `NV-${vendedor.iniciales}-${String(numeros[v.quien]).padStart(4, '0')}`
@@ -218,7 +224,7 @@ async function cargar(c, supabaseUrl) {
       })
     }
   }
-  const pagadas = VENTAS.filter((v) => v.comisionPagada).map((v) => v.id)
+  const pagadas = ventasACargar.filter((v) => v.comisionPagada).map((v) => v.id)
   if (pagadas.length) await rpc(P.florencia.id, 'erp_actualizar_comision_venta', { ids: pagadas, comision_pagada: true })
 
   // 6) Tienda: locales y horarios (mismas validaciones que el Gestor web).
@@ -258,13 +264,33 @@ async function borrar(c) {
   return { ventas: nVentas, productos: r.cantidad, equipoDadoDeBaja: nEquipo }
 }
 
+// Todas las ventas y los movimientos de stock que generaron (venta y anulación). Los demás movimientos (ingresos, salidas,
+// ajustes) quedan. Se registran las limpiezas para que cada celular descarte su copia y vuelva a bajar lo que queda.
+async function quitarVentas(c) {
+  const q = (s, p) => c.query(s, p)
+  const { rows } = await q(`select id from erp_perfiles where rol = 'superadmin' and activo order by usuario limit 1`)
+  if (!rows.length) throw new Error('No hay superadmin activo para registrar la limpieza.')
+  const comprobantes = (await q('select comprobante_ruta as r from erp_ventas where comprobante_ruta is not null')).rows.map((x) => x.r)
+  const { rowCount: movimientos } = await q(`delete from erp_movimientos_stock where tipo in ('venta', 'anulacion')`)
+  const { rowCount: ventas } = await q('delete from erp_ventas') // ítems en cascada
+  if (ventas) await q(`insert into erp_limpiezas (tipo, antes_de, cantidad, por) values ('ventas', now(), $1, $2)`, [ventas, rows[0].id])
+  if (movimientos) await q(`insert into erp_limpiezas (tipo, antes_de, cantidad, por) values ('movimientos', now(), $1, $2)`, [movimientos, rows[0].id])
+  return { ventas, movimientos, comprobantes }
+}
+
 async function principal() {
   const c = conectar()
   await c.connect()
   const { url, sb } = storage()
+  let comprobantes = []
   try {
     await c.query('begin')
-    if (BORRAR) {
+    if (QUITAR_VENTAS) {
+      const r = await quitarVentas(c)
+      comprobantes = r.comprobantes
+      console.log(`Ventas borradas: ${r.ventas} · movimientos de venta y anulación borrados: ${r.movimientos} · comprobantes: ${r.comprobantes.length}`)
+      console.log('Stock que queda:', (await resumen(c)).stock.map((p) => `${p.codigo} ${p.stock}`).join(' · '))
+    } else if (BORRAR) {
       const r = await borrar(c)
       console.log(`Ventas borradas: ${r.ventas} · productos eliminados: ${r.productos} · equipo de prueba dado de baja: ${r.equipoDadoDeBaja}`)
     } else {
@@ -282,6 +308,13 @@ async function principal() {
     await c.end()
   }
   if (!APLICAR) return console.log('Era una prueba: no quedó nada. Para hacerlo de verdad: --aplicar')
+  if (QUITAR_VENTAS) {
+    if (comprobantes.length) {
+      const { error } = await sb.storage.from('erp_comprobantes').remove(comprobantes)
+      if (error) throw new Error(`No se pudieron quitar los comprobantes: ${error.message}`)
+    }
+    return console.log('Listo: ventas borradas.')
+  }
 
   // Imágenes (después de confirmar la base): se suben o se quitan del bucket público.
   if (BORRAR) {
