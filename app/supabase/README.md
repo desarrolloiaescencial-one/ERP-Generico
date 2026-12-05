@@ -46,6 +46,7 @@ Dos archivos idempotentes (leer [`../SUPABASE-REGLAS.md`](../SUPABASE-REGLAS.md)
 ## Probar sin tocar la nube
 - **Pruebas automáticas** (sin Docker): `npm test` (desde `app/`) aplica los esquemas (dos veces) sobre un Postgres real en memoria y comprueba permisos, ventas, anulaciones, catálogo, Storage, alta de usuarios y la sincronización completa de la app.
 - **Demostración local** (sin Supabase): `npm run demo` → tienda en `http://localhost:4300` y sistema en `/admin`, con usuarios y productos de ejemplo.
+- **Datos de demostración en la base real** (para mostrar el sistema): `node --env-file=.env.servidor.local scripts/cargar-demo.mjs` (prueba y revierte) → con `--aplicar` carga equipo de prueba (contraseña = CI inventado), 12 productos con imagen ilustrativa, stock, 11 ventas y locales/horarios de la tienda. No carga datos bancarios ni teléfonos. Ids fijos: se puede correr de nuevo sin duplicar. **Antes de usar el sistema de verdad**: `--borrar --aplicar` (borra ventas y productos de prueba avisando a los celulares, y da de baja al equipo de prueba).
 
 ## Cosas a saber
 - El número de nota (`NV-AM-0001`) lo arma cada dispositivo para vender sin internet. Si la misma persona vende desde dos dispositivos sin conexión a la vez, podrían repetirse números (la venta es válida y no se rechaza). Para revisarlo: `select numero, count(*) from erp_ventas group by numero having count(*) > 1;`
