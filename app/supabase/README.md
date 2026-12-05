@@ -28,14 +28,14 @@ Dos archivos idempotentes (leer [`../SUPABASE-REGLAS.md`](../SUPABASE-REGLAS.md)
 1. **Crear el proyecto** en [supabase.com](https://supabase.com) (región cercana a los usuarios, p. ej. São Paulo `sa-east-1`). Guardar la contraseña de la base en un lugar seguro.
 2. **Claves** (git ignora ambos archivos; los dos van en `app/`):
    - `.env.local` (la app): `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (clave *publishable*). Plantilla: `.env.example`.
-   - `.env.servidor.local` (solo para configurar desde tu máquina): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (clave *secret*), `DATABASE_URL` (Project Settings → Database → Connection string → **Session pooler**, puerto 5432, contraseña codificada para URL) y `SUPABASE_ACCESS_TOKEN` (opcional).
+   - `.env.servidor.local` (solo para configurar desde tu máquina): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (clave *secret*), `DATABASE_URL` (Project Settings → Database → Connection string → **Session pooler**, puerto 5432, contraseña codificada para URL), `SUPABASE_ACCESS_TOKEN` (opcional) y `PG_CA_FILE=supabase/prod-ca-2021.crt`.
 3. **Esquema del sistema** (desde `app/`):
    - `node --env-file=.env.servidor.local scripts/aplicar-schema.mjs --inspeccionar` (solo lectura)
    - `node --env-file=.env.servidor.local scripts/aplicar-schema.mjs --dry` (prueba y deshace)
    - `node --env-file=.env.servidor.local scripts/aplicar-schema.mjs` (aplica)
    - `node --env-file=.env.servidor.local scripts/verificar-schema.mjs` (verifica, solo lectura)
    - Alternativa sin Node: SQL Editor → pegar `erp_schema.sql` **completo** → Run.
-4. **Esquema de la tienda** (desde `app/`): `node --env-file=.env.servidor.local scripts/aplicar-tienda.mjs` (prueba y revierte) → lo mismo con `--aplicar`.
+4. **Esquema de la tienda** (desde `app/`): `node --env-file=.env.servidor.local scripts/aplicar-tienda.mjs` (prueba y revierte) → lo mismo con `--aplicar`. Valida el TLS con el certificado raíz público de Supabase: agregar `PG_CA_FILE=supabase/prod-ca-2021.crt` a `.env.servidor.local`.
 5. **Login**: registro libre apagado y confirmación de correo apagada (Authentication → Sign In / Providers).
 6. **Primer superadmin** (una sola vez, en el SQL Editor): `select erp_crear_usuario_interno('<usuario>', '<Nombre>', 'superadmin', '<contraseña>');`. El resto del equipo lo da de alta la superadmin desde la pantalla **Usuarios** de la app.
 7. **Ingreso**: cada persona entra con su **usuario** (solo el nombre, ej. `alex`) y su **contraseña**. Supabase Auth usa un correo interno `<usuario>@usuarios.erp.internal` (no recibe correos); la app lo arma sola.
