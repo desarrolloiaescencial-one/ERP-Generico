@@ -3,19 +3,20 @@ import { MapPin, MessageCircle } from 'lucide-react'
 import PieEscencial from '../../../components/PieEscencial.jsx'
 import { enlaceComoLlegar } from '../lib/configTienda.js'
 import { BASE_ADMIN } from '../rutas.js'
+import LogoTienda from './LogoTienda.jsx'
 
 const ANIO = new Date().getFullYear()
 
 // Pie compacto: marca y WhatsApp, la navegación en una línea, y los locales con dirección y horario en dos columnas.
 // Los locales vienen de la configuración (ya validada).
-export default function Pie({ nombre, enlaces, locales, whatsapp, frase, localesTitulo }) {
+export default function Pie({ nombre, logo, enlaces, locales, whatsapp, frase, localesTitulo }) {
   return (
     <footer className="bg-(--t-primario-oscuro) text-(--t-fondo)">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 pb-8 pt-10 md:px-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-12">
         <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             <span className="inline-flex items-center gap-2">
-              <img src="/brand/isotipo.svg" width="64" height="64" alt="" className="h-9 w-auto" />
+              <LogoTienda src={logo} className="ring-white/20" />
               <span className="font-titulo text-lg font-semibold tracking-tight text-white">{nombre}</span>
             </span>
             {whatsapp && (

@@ -5,6 +5,7 @@ import { perfiles } from '../../data/repos/index.js'
 import { avisoCiSinGuardar, normalizarUsuario, resolverClave } from '../../lib/clave.js'
 import { cn } from '../../lib/cn.js'
 import { DESCRIPCION_ROL, ROLES } from '../../lib/permisos.js'
+import ClaveVisible from './ClaveVisible.jsx'
 import { ElegirClave } from './CamposClave.jsx'
 import RestablecerClave from './RestablecerClave.jsx'
 
@@ -35,8 +36,9 @@ function ElegirRol({ valor, onCambiar }) {
   )
 }
 
-// Alta y edición de un usuario. perfil=null → alta (la contraseña es su CI, o una a elección); con perfil → edición (+ restablecer contraseña aparte).
-export default function UsuarioForm({ perfil, actorId, onListo }) {
+// Alta y edición de un usuario. perfil=null → alta (contraseña al azar, su CI u otra); con perfil → edición (+ ver y restablecer
+// la contraseña aparte). clave: { estado, info } de ClaveVisible.
+export default function UsuarioForm({ perfil, actorId, clave: claveActual, onListo }) {
   const avisar = useToast()
   const nuevo = !perfil
   const [f, setF] = useState({
@@ -49,7 +51,7 @@ export default function UsuarioForm({ perfil, actorId, onListo }) {
     clave: '',
     repetir: '',
   })
-  const [modoClave, setModoClave] = useState('ci') // alta: 'ci' (su CI es la contraseña) · 'otra' (una a elección)
+  const [modoClave, setModoClave] = useState('ci') // alta: 'ci' (su CI es la contraseña) · 'otra' (al azar o a elección)
   const [enfocar, setEnfocar] = useState(false)
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -125,9 +127,13 @@ export default function UsuarioForm({ perfil, actorId, onListo }) {
         <section className="flex flex-col gap-3 rounded-control border border-borde p-4">
           {!cambiandoClave ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">Contraseña</p>
-                <p className="text-xs text-texto-suave">Si la olvidó, volvé a dejarla en su CI o asignale otra.</p>
+                {perfil.usuario && claveActual ? (
+                  <ClaveVisible estado={claveActual.estado} info={claveActual.info} nombre={perfil.nombre} />
+                ) : (
+                  <p className="text-xs text-texto-suave">Si la olvidó, volvé a dejarla en su CI o asignale otra.</p>
+                )}
               </div>
               <Button variante="secundario" icono={KeyRound} onClick={() => setCambiandoClave(true)}>Restablecer</Button>
             </div>

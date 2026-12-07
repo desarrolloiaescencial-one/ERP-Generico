@@ -233,9 +233,15 @@ export async function descargar(sb) {
   const resumen = {}
   await aplicarLimpiezas(sb, meta, nuevo, bloqueados)
 
-  // Perfiles y categorías son pocos: se bajan completos.
-  const perfiles = (await traer(sb, 'erp_perfiles')).filter((p) => !bloqueados.has(`perfil:${p.id}`))
+  // Perfiles y categorías son pocos: se bajan completos. Lo que ya no está en el servidor (borrado por la administración)
+  // se quita del dispositivo, salvo lo que espera subirse. Una respuesta vacía no borra nada (nunca queda sin equipo).
+  const perfilesServidor = await traer(sb, 'erp_perfiles')
+  const perfiles = perfilesServidor.filter((p) => !bloqueados.has(`perfil:${p.id}`))
   await db.perfiles.bulkPut(perfiles.map((p) => pick(p, ['id', 'nombre', 'iniciales', 'rol', 'telefono', 'activo', 'usuario'])))
+  if (perfilesServidor.length) {
+    const enServidor = new Set(perfilesServidor.map((p) => p.id))
+    await db.perfiles.filter((p) => !enServidor.has(p.id) && !bloqueados.has(`perfil:${p.id}`)).delete()
+  }
   resumen.perfiles = perfiles.length
 
   const categorias = await traer(sb, 'erp_categorias')
@@ -249,6 +255,10 @@ export async function descargar(sb) {
       }
       await db.categorias.put(pick(c, ['id', 'nombre', 'orden']))
     }
+    // Categorías borradas en el servidor: fuera, salvo las que esperan subirse o que usa algún producto del dispositivo.
+    const enServidor = new Set(categorias.map((c) => c.id))
+    const usadas = new Set(await db.productos.orderBy('categoria_id').uniqueKeys())
+    await db.categorias.filter((c) => !enServidor.has(c.id) && !bloqueados.has(`categoria:${c.id}`) && !usadas.has(c.id)).delete()
   })
   resumen.categorias = categorias.length
 

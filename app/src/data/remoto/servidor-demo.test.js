@@ -262,4 +262,67 @@ describe('servidor de demostración', { timeout: 60_000 }, () => {
       expect(rows[0].veces).toBe(1)
     })
   })
+
+  // Pedido de la dueña: ver la contraseña de cada persona para entrar con su perfil.
+  describe('[CLAVE-VISIBLE] el superadmin ve las contraseñas que puso', () => {
+    const rpc = (token, funcion, args = {}) => fetch(`${base}/rest/v1/rpc/${funcion}`, { method: 'POST', headers: conToken(token), body: JSON.stringify(args) })
+    const tokenDe = async (usuario) => (await sesion(usuario)).cuerpo.access_token
+    const claveDe = async (token, id) => (await (await rpc(token, 'erp_ver_claves')).json()).find((x) => x.perfil_id === id)
+    let nadia
+    let alex
+    let florencia
+    let rocio
+
+    beforeAll(async () => {
+      nadia = await tokenDe('nadia')
+      alex = await tokenDe('alex')
+      florencia = await tokenDe('florencia')
+    })
+
+    it('al crear a alguien, su contraseña queda visible y vigente; al restablecer, se actualiza', async () => {
+      const r = await rpc(nadia, 'erp_crear_usuario', { p_usuario: 'rocio', p_nombre: 'Rocío Prueba', p_rol: 'vendedor', p_clave: 'luna-4821' })
+      expect(r.status).toBe(200)
+      rocio = await r.json()
+      expect(await claveDe(nadia, rocio)).toEqual({ perfil_id: rocio, clave: 'luna-4821', vigente: true })
+      expect((await rpc(nadia, 'erp_cambiar_clave', { p_id: rocio, p_clave: 'roble-7310' })).status).toBe(200)
+      expect(await claveDe(nadia, rocio)).toEqual({ perfil_id: rocio, clave: 'roble-7310', vigente: true })
+      expect((await sesion('rocio', 'roble-7310')).estado).toBe(200)
+    })
+
+    it('si la contraseña se cambió por fuera de la app, deja de figurar como vigente', async () => {
+      await srv.db.query(`update auth.users set encrypted_password = extensions.crypt('otra-cosa', extensions.gen_salt('bf')) where id = $1`, [rocio])
+      expect((await claveDe(nadia, rocio)).vigente).toBe(false)
+      await rpc(nadia, 'erp_cambiar_clave', { p_id: rocio, p_clave: 'roble-7310' })
+      expect((await claveDe(nadia, rocio)).vigente).toBe(true)
+    })
+
+    it('solo el superadmin: vendedor, administradora y anónimo no ven contraseñas ni leen la tabla', async () => {
+      for (const token of [alex, florencia]) {
+        expect((await rpc(token, 'erp_ver_claves')).status).toBe(403)
+        expect(await (await get('/rest/v1/erp_perfiles_clave?select=*', conToken(token))).json()).toEqual([])
+      }
+      const anon = await fetch(`${base}/rest/v1/rpc/erp_ver_claves`, { method: 'POST', headers: ANON, body: '{}' })
+      expect([401, 403]).toContain(anon.status)
+      // Nadie la escribe directo, ni la superadmin, ni con la función interna.
+      const r = await fetch(`${base}/rest/v1/erp_perfiles_clave`, { method: 'POST', headers: conToken(nadia), body: JSON.stringify({ perfil_id: rocio, clave: 'trucha-1234' }) })
+      expect(r.status).toBe(403)
+      expect((await rpc(nadia, 'erp_guardar_clave_visible', { p_id: rocio, p_clave: 'trucha-1234' })).status).toBe(403)
+      expect((await claveDe(nadia, rocio)).clave).toBe('roble-7310')
+    })
+
+    it('la contraseña no viaja en los perfiles que bajan los celulares', async () => {
+      const filas = await (await get('/rest/v1/erp_perfiles?select=*', conToken(alex))).json()
+      expect(JSON.stringify(filas)).not.toContain('roble-7310')
+    })
+
+    it('volver a aplicar el esquema conserva las contraseñas y suma las de quien entra con su CI', async () => {
+      const { rows } = await srv.db.query(`select erp_crear_usuario_interno('cielo', 'Cielo Prueba', 'vendedor'::erp_rol_usuario, '5550123') as id`)
+      await rpc(nadia, 'erp_guardar_ci', { p_id: rows[0].id, p_ci: '5550123' })
+      expect(await claveDe(nadia, rows[0].id)).toBeUndefined()
+      const esquema = readFileSync(fileURLToPath(new URL('../../../supabase/erp_schema.sql', import.meta.url)), 'utf8')
+      await srv.db.exec(esquema)
+      expect(await claveDe(nadia, rows[0].id)).toEqual({ perfil_id: rows[0].id, clave: '5550123', vigente: true })
+      expect((await claveDe(nadia, rocio)).clave).toBe('roble-7310')
+    })
+  })
 })

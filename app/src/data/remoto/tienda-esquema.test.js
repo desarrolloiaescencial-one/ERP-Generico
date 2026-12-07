@@ -138,13 +138,27 @@ describe('tienda_schema.sql sobre el esquema real del sistema', () => {
     it('trae tipo de cambio y WhatsApp normalizado, sin nada más', async () => {
       const [a] = await como(db, null, () => q(db, `select * from tienda_ajustes_publicos`))
       expect(Object.keys(a).sort()).toEqual(
-        ['mostrar_precios', 'negocio_nombre', 'tipo_cambio_actualizado_en', 'tipo_cambio_ars', 'tipo_cambio_bs', 'tipo_cambio_es_ejemplo', 'whatsapp_tienda'].sort(),
+        ['logo_url', 'mostrar_precios', 'negocio_nombre', 'tipo_cambio_actualizado_en', 'tipo_cambio_ars', 'tipo_cambio_bs', 'tipo_cambio_es_ejemplo', 'whatsapp_tienda'].sort(),
       )
       expect(Number(a.tipo_cambio_bs)).toBe(6.96)
       expect(Number(a.tipo_cambio_ars)).toBe(1400)
       expect(a.tipo_cambio_es_ejemplo).toBe(false)
       expect(a.whatsapp_tienda).toBe('59170000000')
       expect(a.mostrar_precios).toBe(false)
+    })
+
+    it('el logo de Ajustes sale como URL https; uno raro o sin cargar sale NULL', async () => {
+      const logo = (valor) => db.query(`insert into erp_config (clave, valor) values ('logo', $1::jsonb) on conflict (clave) do update set valor = excluded.valor`, [JSON.stringify(valor)])
+      const leer = async () => (await como(db, null, () => q(db, `select logo_url from tienda_ajustes_publicos`)))[0].logo_url
+      const url = 'https://x.supabase.co/storage/v1/object/public/erp_productos/_config/logo.jpg'
+      await logo({ ruta: url })
+      expect(await leer()).toBe(url)
+      for (const malo of [{ ruta: 'javascript:alert(1)' }, { ruta: 'http://x/logo.jpg' }, { ruta: 'https://x/" onerror="y' }, null]) {
+        await logo(malo)
+        expect(await leer()).toBeNull()
+      }
+      await db.query(`delete from erp_config where clave = 'logo'`)
+      expect(await leer()).toBeNull()
     })
 
     it('una tasa inválida sale como NULL en vez de romper o multiplicar por cero', async () => {

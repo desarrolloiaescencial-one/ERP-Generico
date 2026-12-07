@@ -79,6 +79,13 @@ export const perfiles = {
     await rpc('erp_cambiar_clave', { p_id: id, p_clave: clave })
   },
 
+  // Contraseñas que puso el superadmin, con conexión: Map(perfil_id → { clave, vigente }). vigente = false si alguien la
+  // cambió por fuera de la app (la guardada ya no sirve). No se guarda en el dispositivo.
+  async verClaves() {
+    const filas = (await rpc('erp_ver_claves', {})) ?? []
+    return new Map(filas.map((f) => [f.perfil_id, { clave: f.clave, vigente: !!f.vigente }]))
+  },
+
   // CI guardado de la persona, o null si todavía no se cargó.
   async verCi(id) {
     return (await rpc('erp_ver_ci', { p_id: id })) ?? null

@@ -16,6 +16,7 @@ import AvisoAgregado from './publico/AvisoAgregado.jsx'
 import HomePage from './publico/HomePage.jsx'
 import MantenimientoPage from './publico/MantenimientoPage.jsx'
 import { AyudaPage, ContactoPage, QuienesSomosPage } from './publico/InfoPages.jsx'
+import LogoTienda from './publico/LogoTienda.jsx'
 import Pie from './publico/Pie.jsx'
 import PedidoPage from './publico/PedidoPage.jsx'
 import ProductoPage from './publico/ProductoPage.jsx'
@@ -39,6 +40,17 @@ function Marco({ children }) {
   const a = useAjustes()
   const ajustes = a.datos
   const nombre = ajustes?.negocio_nombre || MARCA.nombre
+  // El logo de Ajustes (el mismo del panel), también como ícono de la pestaña.
+  const logo = ajustes?.logo_url || null
+  useEffect(() => {
+    const link = document.querySelector('link[rel="icon"]')
+    if (!link) return
+    const original = link.dataset.original ?? link.getAttribute('href')
+    link.dataset.original = original
+    link.setAttribute('href', logo ?? original)
+    if (logo) link.removeAttribute('type')
+    else link.setAttribute('type', 'image/svg+xml')
+  }, [logo])
   // El WhatsApp principal es el de la tienda; si todavía no está cargado, el de la primera encargada de la lista de contactos.
   const c = useConfigTienda()
   const config = c.datos
@@ -86,11 +98,12 @@ function Marco({ children }) {
   if (primeraCarga) {
     return (
       <main className="tienda flex min-h-dvh items-center justify-center" aria-busy="true" aria-label="Cargando">
-        <img src="/brand/isotipo.svg" width="64" height="64" alt="" className="h-12 w-auto opacity-60" />
+        {/* Sin el logo todavía (primera visita): un punto que late, para no mostrar un logo que no es. */}
+        <span aria-hidden className="size-3 animate-pulse rounded-full bg-(--t-primario)/40" />
       </main>
     )
   }
-  if (cerrada && !previa) return <MantenimientoPage nombre={nombre} mensaje={estadoTienda.mensaje} whatsapp={wa} locales={locales} />
+  if (cerrada && !previa) return <MantenimientoPage nombre={nombre} logo={logo} mensaje={estadoTienda.mensaje} whatsapp={wa} locales={locales} />
 
   return (
     <AjustesTienda.Provider value={{ ajustes, vendedores, cargando: a.cargando, enCache: a.enCache, error: a.error }}>
@@ -114,7 +127,7 @@ function Marco({ children }) {
               {ENLACES.map((e) => <NavLink key={e.a} to={e.a} end={e.fin} className={claseEnlace}>{e.texto}</NavLink>)}
             </nav>
             <Link to={RUTA_INICIO} aria-label={`${nombre}: ir a la portada`} className="inline-flex items-center gap-2 justify-self-start md:justify-self-center">
-              <img src="/brand/isotipo.svg" width="64" height="64" alt="" className="h-9 w-auto" />
+              <LogoTienda src={logo} />
               <span className="font-titulo text-lg font-semibold tracking-tight">{nombre}</span>
             </Link>
             <div className="flex items-center justify-end gap-1">
@@ -146,7 +159,7 @@ function Marco({ children }) {
           </a>
         )}
 
-        <Pie nombre={nombre} enlaces={ENLACES} locales={locales} whatsapp={wa} frase={t('pie.frase')} localesTitulo={t('pie.locales_titulo')} />
+        <Pie nombre={nombre} logo={logo} enlaces={ENLACES} locales={locales} whatsapp={wa} frase={t('pie.frase')} localesTitulo={t('pie.locales_titulo')} />
       </div>
     </AjustesTienda.Provider>
   )

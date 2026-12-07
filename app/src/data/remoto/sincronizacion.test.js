@@ -292,6 +292,29 @@ describe('catálogo, stock y ajustes', () => {
   })
 })
 
+describe('lo borrado en el servidor desaparece del dispositivo', () => {
+  it('una categoría y una persona borradas por la administración se quitan al bajar; la categoría en uso queda', async () => {
+    const SUELTA = '10000000-0000-4000-8000-0000000000aa'
+    const PERSONA = '60000000-0000-4000-8000-0000000000aa'
+    await q(`insert into erp_categorias (id, nombre, orden) values ($1, 'DE PRUEBA', 9)`, [SUELTA])
+    await q(`insert into auth.users (id, email) values ($1, 'borrable@prueba.local')`, [PERSONA])
+    await q(`insert into erp_perfiles (id, nombre, iniciales, rol, activo, usuario) values ($1, 'Persona Borrable', 'PB', 'vendedor', false, 'borrable')`, [PERSONA])
+    await dispositivoNuevo()
+    await bajar(U.admin)
+    expect(await db.categorias.get(SUELTA)).toBeTruthy()
+    expect(await db.perfiles.get(PERSONA)).toBeTruthy()
+
+    await q('delete from erp_categorias where id = $1', [SUELTA])
+    await q('delete from auth.users where id = $1', [PERSONA])
+    const r = await bajar(U.admin)
+    expect(await db.categorias.get(SUELTA)).toBeUndefined()
+    expect(await db.perfiles.get(PERSONA)).toBeUndefined()
+    // La categoría del producto sigue, y el resto del equipo también.
+    expect(await db.categorias.get(CAT)).toBeTruthy()
+    expect(await db.perfiles.count()).toBe(r.perfiles)
+  })
+})
+
 describe('contrato entre la app y la base', () => {
   it('lo que arma la app para registrar una venta es aceptado tal cual por la función SQL', async () => {
     await dispositivoNuevo()

@@ -104,7 +104,11 @@ select
   coalesce((select valor -> 'ejemplo' = 'true'::jsonb from erp_config where clave = 'tipo_cambio'), false) as tipo_cambio_es_ejemplo,
   (select nullif(valor ->> 'actualizado_en', '') from erp_config where clave = 'tipo_cambio') as tipo_cambio_actualizado_en,
   coalesce((select valor = 'true'::jsonb from erp_config where clave = 'mostrar_precios_publico'), false) as mostrar_precios,
-  nullif(regexp_replace(coalesce((select valor #>> '{}' from erp_config where clave = 'whatsapp_tienda'), ''), '[^0-9]', '', 'g'), '') as whatsapp_tienda;
+  nullif(regexp_replace(coalesce((select valor #>> '{}' from erp_config where clave = 'whatsapp_tienda'), ''), '[^0-9]', '', 'g'), '') as whatsapp_tienda,
+  -- Logo cargado en Ajustes (el mismo del sistema): solo una URL https sin caracteres raros; si no, NULL (logo de fábrica).
+  (select case when valor ->> 'ruta' ~ '^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+$' and length(valor ->> 'ruta') <= 500
+               then valor ->> 'ruta' end
+     from erp_config where clave = 'logo') as logo_url;
 
 -- ── Vista pública de vendedores ─────────────────────────────────────────────────
 -- Las personas con rol vendedor/a, activas y con teléfono: son los contactos que ve la clienta y entre los que elige al

@@ -1690,3 +1690,89 @@ grant execute on function erp_guardar_unidad(jsonb) to authenticated;
 
 update proyectos set tablas = tablas || '["erp_unidades_medida","erp_producto_presentaciones"]'::jsonb
  where identificador = 'erp' and not (tablas ? 'erp_unidades_medida');
+
+-- ── 2026-12-07 · Contraseña visible para el superadmin ─────────────────────────
+-- Pedido de la dueña: ver la contraseña de cada persona para poder entrar con su perfil. Supabase Auth la guarda cifrada
+-- (no se puede leer), así que se guarda aparte la que pone el superadmin al crear o restablecer (nadie cambia la suya
+-- desde la app). Igual que erp_perfiles_ci: RLS solo superadmin, sin escritura directa y NO viaja a los celulares (se pide
+-- con conexión al abrir Usuarios). erp_ver_claves dice además si sigue vigente: si alguien la cambió por fuera de la app,
+-- la guardada ya no sirve y la pantalla avisa para restablecerla.
+create table if not exists erp_perfiles_clave (
+  perfil_id uuid primary key references erp_perfiles (id) on delete cascade,
+  clave text not null check (length(clave) between 6 and 200),
+  updated_at timestamptz not null default clock_timestamp()
+);
+alter table erp_perfiles_clave enable row level security;
+drop policy if exists "erp_perfiles_clave_leer" on erp_perfiles_clave;
+create policy "erp_perfiles_clave_leer" on erp_perfiles_clave for select to authenticated using (erp_es_rol('superadmin'));
+revoke all on table erp_perfiles_clave from public, anon, authenticated;
+grant select on erp_perfiles_clave to authenticated;
+
+-- Interna (sin permiso para nadie): la llaman erp_crear_usuario y erp_cambiar_clave.
+create or replace function erp_guardar_clave_visible(p_id uuid, p_clave text) returns void
+language sql security definer set search_path = public as $$
+  insert into erp_perfiles_clave (perfil_id, clave) values (p_id, p_clave)
+  on conflict (perfil_id) do update set clave = excluded.clave, updated_at = clock_timestamp();
+$$;
+
+create or replace function erp_crear_usuario(p_usuario text, p_nombre text, p_rol erp_rol_usuario, p_clave text, p_telefono text default null)
+returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid;
+begin
+  if not erp_es_rol('superadmin') then
+    raise exception 'Solo el superadmin puede gestionar usuarios' using errcode = '42501';
+  end if;
+  v_id := erp_crear_usuario_interno(p_usuario, p_nombre, p_rol, p_clave, p_telefono);
+  perform erp_guardar_clave_visible(v_id, p_clave);
+  return v_id;
+end $$;
+
+create or replace function erp_cambiar_clave(p_id uuid, p_clave text) returns void
+language plpgsql security definer set search_path = public, extensions, auth as $$
+begin
+  if not erp_es_rol('superadmin') then
+    raise exception 'Solo el superadmin puede gestionar usuarios' using errcode = '42501';
+  end if;
+  if length(coalesce(p_clave, '')) < 6 then
+    raise exception 'La contraseña debe tener al menos 6 caracteres' using errcode = '22023';
+  end if;
+  update auth.users set encrypted_password = crypt(p_clave, gen_salt('bf')), updated_at = now() where id = p_id;
+  if not found then
+    raise exception 'Ese usuario ya no existe' using errcode = '02000';
+  end if;
+  perform erp_guardar_clave_visible(p_id, p_clave);
+end $$;
+
+-- Las contraseñas guardadas y si siguen siendo las de Auth: [{ perfil_id, clave, vigente }]. Solo el superadmin.
+create or replace function erp_ver_claves() returns jsonb
+language plpgsql security definer set search_path = public, extensions, auth as $$
+begin
+  if not erp_es_rol('superadmin') then
+    raise exception 'Solo el superadmin puede gestionar usuarios' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('perfil_id', c.perfil_id, 'clave', c.clave,
+                                        'vigente', coalesce(u.encrypted_password = crypt(c.clave, u.encrypted_password), false)))
+      from erp_perfiles_clave c join auth.users u on u.id = c.perfil_id), '[]'::jsonb);
+end $$;
+
+-- Quien hoy entra con su CI (contraseña = CI guardado) ya tiene su contraseña visible. Solo donde existe Auth con pgcrypto.
+do $$
+begin
+  if to_regprocedure('extensions.crypt(text,text)') is not null
+     and exists (select 1 from information_schema.columns where table_schema = 'auth' and table_name = 'users' and column_name = 'encrypted_password') then
+    execute $q$
+      insert into erp_perfiles_clave (perfil_id, clave)
+      select ci.perfil_id, ci.ci from erp_perfiles_ci ci join auth.users u on u.id = ci.perfil_id
+       where u.encrypted_password = extensions.crypt(ci.ci, u.encrypted_password)
+      on conflict (perfil_id) do nothing $q$;
+  end if;
+end $$;
+
+revoke all on function erp_guardar_clave_visible(uuid, text), erp_ver_claves() from public, anon, authenticated;
+grant execute on function erp_ver_claves() to authenticated;
+
+update proyectos set tablas = tablas || '["erp_perfiles_clave"]'::jsonb
+ where identificador = 'erp' and not (tablas ? 'erp_perfiles_clave');

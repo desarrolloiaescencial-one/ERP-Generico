@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { Input } from '../../components/ui/index.js'
-import { CLAVE_MINIMA, normalizarCi } from '../../lib/clave.js'
+import { CLAVE_MINIMA, generarClave, normalizarCi } from '../../lib/clave.js'
 
 export function CampoClave({ etiqueta, valor, onCambiar, error, autoFocus }) {
   const [ver, setVer] = useState(false)
@@ -52,14 +52,25 @@ export function ElegirClave({ modo, onModo, f, set, enfocar, etiquetaCi, ayudaCi
       </div>
     )
   }
+  const generar = () => {
+    const nueva = generarClave()
+    set('clave')(nueva)
+    set('repetir')(nueva)
+  }
+  // Recién generada: se muestra en claro (los campos la ocultan) para pasársela a la persona.
+  const generada = /^[a-z]+-\d{4}$/.test(f.clave) && f.clave === f.repetir
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <CampoClave etiqueta="Contraseña" valor={f.clave} onCambiar={set('clave')} autoFocus={enfocar} />
         <CampoClave etiqueta="Repetir contraseña" valor={f.repetir} onCambiar={set('repetir')} />
       </div>
-      <p className="text-xs text-texto-suave">Mínimo {CLAVE_MINIMA} caracteres. Pasásela a la persona en privado.</p>
-      <EnlaceAccion onClick={() => onModo('ci')}>Usar su CI como contraseña</EnlaceAccion>
+      {generada && <p className="rounded-control bg-superficie-2/70 px-3 py-2 text-sm">Contraseña: <span className="select-all font-mono font-semibold">{f.clave}</span></p>}
+      <p className="text-xs text-texto-suave">Mínimo {CLAVE_MINIMA} caracteres. Pasásela a la persona en privado; después la ves en Usuarios.</p>
+      <div className="flex flex-wrap gap-x-4">
+        <EnlaceAccion onClick={generar}>{generada ? 'Generar otra' : 'Generar una al azar'}</EnlaceAccion>
+        <EnlaceAccion onClick={() => onModo('ci')}>Usar su CI como contraseña</EnlaceAccion>
+      </div>
     </div>
   )
 }

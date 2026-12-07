@@ -7,6 +7,19 @@ export function validarClave(clave) {
   return null
 }
 
+// Contraseña al azar, fácil de dictar y de escribir en el celular: palabra + guion + 4 números ("luna-4821").
+// Sin tildes, ñ ni mayúsculas. ~120 palabras × 10.000 números: imposible de adivinar probando en el login (Supabase limita intentos).
+const PALABRAS = (
+  'alba ambar arena aurora avena azul brisa cacao cafe calma canela cedro cielo coco coral cristal dalia delta duna faro ' +
+  'fresa gema girasol granito hiedra jade jazmin kiwi lago laurel lima limon lirio luna lluvia magnolia malva mango mar ' +
+  'marfil menta miel mora musgo nacar nieve nogal nube oasis olivo onda oro palma pera perla pino plata pluma polen ' +
+  'quinua rio roble roca rocio rosa ruby sabana salvia sauce selva sol tilo trigo trebol tulipan uva valle vela verde ' +
+  'violeta yuca zafiro cerezo ciruela durazno higo mandarina naranja papaya sandia tomillo romero oregano albahaca ' +
+  'colibri condor halcon puma llama vicuna tucan delfin ballena tortuga gacela zorro lince ardilla castor ceibo jacaranda'
+).split(' ')
+const azar = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n
+export const generarClave = () => `${PALABRAS[azar(PALABRAS.length)]}-${String(azar(10000)).padStart(4, '0')}`
+
 // La contraseña inicial de cada persona es su CI: solo el número, sin puntos ni complemento ("1.234.567-1A" → "1234567").
 // Se toma el primer grupo de dígitos (los puntos del medio se ignoran): quitar todo lo que no sea número pegaría el complemento al número.
 // Es un texto, no un número: un CI que empieza con 0 conserva el 0.

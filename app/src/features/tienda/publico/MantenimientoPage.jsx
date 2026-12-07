@@ -2,10 +2,11 @@ import { useEffect } from 'react'
 import { Clock, MapPin, MessageCircle } from 'lucide-react'
 import { MENSAJE_CERRADA_POR_DEFECTO } from '../lib/configTienda.js'
 import { BASE_ADMIN } from '../rutas.js'
+import LogoTienda from './LogoTienda.jsx'
 
 // Lo que ve la clienta cuando la administración cierra la tienda al público (o cuando todavía no está activada en la base).
 // Nada se pierde: el sistema del equipo sigue en /admin, y la clienta tiene a mano el WhatsApp y los locales.
-export default function MantenimientoPage({ nombre, mensaje, whatsapp, locales = [] }) {
+export default function MantenimientoPage({ nombre, logo, mensaje, whatsapp, locales = [] }) {
   useEffect(() => {
     document.title = `${nombre} · Tienda en preparación`
     // Mientras está cerrada no conviene que los buscadores la indexen.
@@ -18,7 +19,7 @@ export default function MantenimientoPage({ nombre, mensaje, whatsapp, locales =
 
   return (
     <main className="tienda flex min-h-dvh flex-col items-center justify-center px-4 py-12 text-center">
-      <img src="/brand/isotipo.svg" width="64" height="64" alt="" className="h-20 w-auto md:h-24" />
+      <LogoTienda src={logo} tamano="lg" />
       <p className="mt-4 font-titulo text-2xl font-semibold tracking-tight">{nombre}</p>
       <p className="t-suave mt-6 text-xs font-semibold uppercase tracking-[0.2em]">Tienda en línea</p>
       <h1 className="mt-3 max-w-xl font-titulo text-3xl font-semibold tracking-tight text-balance md:text-4xl">Estamos preparando la tienda</h1>

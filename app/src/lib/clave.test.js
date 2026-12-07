@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emailDeUsuario, normalizarCi, normalizarUsuario, resolverClave, resolverRestablecer, validarCi, validarClave, validarUsuario } from './clave.js'
+import { emailDeUsuario, generarClave, normalizarCi, normalizarUsuario, resolverClave, resolverRestablecer, validarCi, validarClave, validarUsuario } from './clave.js'
 
 describe('usuario para ingresar', () => {
   it('ignora mayúsculas, espacios y acentos', () => {
@@ -65,5 +65,16 @@ describe('[CLAVE-CI] la contraseña de cada persona es su CI', () => {
   it('restablecer con otra contraseña ignora el CI guardado', () => {
     expect(resolverRestablecer({ modo: 'otra', usarGuardado: true, ciGuardado: '7654321', clave: 'Clave$2026Demo', repetir: 'Clave$2026Demo' }))
       .toEqual({ clave: 'Clave$2026Demo', ci: null })
+  })
+})
+
+describe('contraseña generada', () => {
+  it('palabra-4 números, sin tildes ni mayúsculas, válida y distinta cada vez', () => {
+    const claves = Array.from({ length: 200 }, generarClave)
+    for (const c of claves) {
+      expect(c).toMatch(/^[a-z]+-\d{4}$/)
+      expect(validarClave(c)).toBeNull()
+    }
+    expect(new Set(claves).size).toBeGreaterThan(190)
   })
 })
