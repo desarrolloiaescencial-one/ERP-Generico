@@ -3,10 +3,12 @@ import { Pencil, ReceiptText } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, ErrorState, Skeleton } from '../../components/ui/index.js'
 import { useConfig, useProducto, useStockDe } from '../../data/hooks.js'
+import { unidadesDelProducto } from '../../lib/unidades.js'
 import { cn } from '../../lib/cn.js'
 import { puede } from '../../lib/permisos.js'
 import { useAuth } from '../auth/AuthContext.js'
 import ColorStock from './ColorStock.jsx'
+import PreciosPresentaciones from './PreciosPresentaciones.jsx'
 import Galeria from './Galeria.jsx'
 import Precio from './Precio.jsx'
 
@@ -52,11 +54,12 @@ export default function ProductoFicha({ productoId, publico = false, compacta = 
           </div>
           <h2 className="text-2xl leading-tight md:text-3xl">{p.nombre}</h2>
           {mostrarPrecio && <Precio usdCent={p.precio_usd_cent} equivalentes={!publico} className="text-lg" />}
+          {mostrarPrecio && <PreciosPresentaciones producto={p} equivalentes={!publico} className="rounded-control bg-superficie-2/60 p-3" />}
         </header>
 
         <section aria-label={publico ? 'Color' : 'Color y stock'} className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold uppercase tracking-[0.08em] text-texto-suave">{publico ? 'Color' : 'Color y stock'}</h3>
-          <ColorStock colores={p.colores} stock={publico ? null : (stock.datos ?? 0)} umbral={umbral} />
+          <ColorStock colores={p.colores} stock={publico ? null : (stock.datos ?? 0)} umbral={umbral} unidades={unidadesDelProducto(p)} />
         </section>
 
         {p.descripcion && (

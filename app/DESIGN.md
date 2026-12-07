@@ -6,8 +6,8 @@ Estilo: editorial, mucho blanco, foto protagonista.
 ## Reglas
 
 - **Foto protagonista**: en catálogo y ficha la imagen manda; el texto la acompaña. Sin marcos decorativos.
-- **Un solo acento**: la tinta (`tinta`, azul pizarra #2F5675; tonos `tinte` para selección suave) es el único color de acción. Verde/ámbar/rojo/azul son solo estados (éxito, alerta, error, info), nunca decoración. Excepción: verde WhatsApp para la acción de WhatsApp.
-- **Sombras suaves**: tarjetas con `shadow-tarjeta`, al pasar el mouse `shadow-elevada`, paneles flotantes `shadow-flotante`. Fondo gris muy claro, tarjetas blancas.
+- **Un solo acento**: la tinta (`tinta`, ciruela #8A3A63; tonos `tinte` para selección suave) es el único color de acción. Verde/ámbar/rojo/azul son solo estados (éxito, alerta, error, info), nunca decoración. Excepción: verde WhatsApp para la acción de WhatsApp.
+- **Sombras suaves y cálidas**: tarjetas con `shadow-tarjeta`, al pasar el mouse `shadow-elevada`, paneles flotantes `shadow-flotante`. Fondo crema, tarjetas blancas.
 - **Sin scroll horizontal**: grillas siempre con `grid-cols-1` de base; pestañas a ancho completo en celular; categorías como selector en celular.
 - **Hojas inferiores (celular)**: bloquean el scroll del fondo y se cierran deslizando hacia abajo desde la barrita o la cabecera.
 - **Conexión visible**: sin señal, la barra superior se tiñe y aparece una franja explicando que se puede seguir vendiendo.
@@ -49,7 +49,7 @@ Reglas: solo `opacity` y `transform`; transiciones (no keyframes) para que se pu
 | `pie` | superficie oscura si hace falta contraste |
 | `whatsapp` | acción de WhatsApp |
 
-Paleta **neutra provisoria**: al definir la marca se cambian los valores en `src/styles/tokens.css` (sistema), `src/features/tienda/tienda.css` (tienda pública), `COLOR` en `src/lib/excel.js` y `color` en `src/lib/marca.js`. El logo de fábrica es `public/brand/isotipo.svg` (también `public/favicon.svg` y `public/icons/*.png`).
+Paleta **ciruela, la misma de Natali Store** (sistema-natali-store). Para cambiarla se cambian los valores en `src/styles/tokens.css` (sistema), `src/features/tienda/tienda.css` (tienda pública), `COLOR` en `src/lib/excel.js` y `color` en `src/lib/marca.js`. El logo de fábrica es `public/brand/isotipo.svg` (también `public/favicon.svg` y `public/icons/*.png`).
 
 ## Radios
 `control` 12px (botones, inputs) · `tarjeta` 16px · `panel` 20px (modales) · `pildora` (chips, badges).

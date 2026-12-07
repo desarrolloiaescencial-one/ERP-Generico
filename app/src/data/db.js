@@ -46,3 +46,15 @@ db.version(6)
       })
     await tx.table('config').delete('unidades_por_docena')
   })
+
+// v7: unidades de medida (docena, caja…) y las presentaciones en las que se vende cada producto (ver lib/unidades.js).
+// Son copia del servidor: en la próxima descarga se bajan las unidades y otra vez todos los productos (con sus presentaciones).
+db.version(7)
+  .stores({
+    unidades_medida: 'id, nombre',
+    producto_presentaciones: 'id, producto_id, unidad_medida_id',
+  })
+  .upgrade(async (tx) => {
+    const meta = await tx.table('config').get('sync_ultima')
+    if (meta?.valor?.productos) await tx.table('config').put({ clave: 'sync_ultima', valor: { ...meta.valor, productos: null } })
+  })

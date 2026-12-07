@@ -13,7 +13,7 @@ const ok = (cond, texto) => {
 await cliente.connect()
 try {
   const tablas = (await q("select c.relname as t, c.relrowsecurity as rls, (select count(*)::int from pg_policy p where p.polrelid = c.oid) as politicas from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'erp\\_%' order by 1"))
-  ok(tablas.length === 11, `11 tablas erp_* (hay ${tablas.length})`)
+  ok(tablas.length === 13, `13 tablas erp_* (hay ${tablas.length})`)
   ok(tablas.every((t) => t.rls), 'RLS activado en todas las tablas erp_*')
   for (const t of tablas) console.log(`        ${t.t}: ${t.politicas} política(s)`)
 
@@ -28,7 +28,7 @@ try {
   ok(vista[0].anon && vista[0].auth, 'el catálogo público (vista) se puede leer sin login')
 
   const funcion = async (firma, rol) => (await q('select has_function_privilege($1, $2, $3) as p', [rol, firma, 'execute']))[0].p
-  for (const f of ['erp_registrar_venta(jsonb)', 'erp_anular_venta(jsonb)', 'erp_actualizar_comision_venta(jsonb)', 'erp_guardar_producto(jsonb)']) {
+  for (const f of ['erp_registrar_venta(jsonb)', 'erp_anular_venta(jsonb)', 'erp_actualizar_comision_venta(jsonb)', 'erp_guardar_producto(jsonb)', 'erp_guardar_unidad(jsonb)']) {
     ok(!(await funcion(f, 'anon')) && (await funcion(f, 'authenticated')), `${f}: anon NO, authenticated sí`)
   }
   const alta = 'erp_configurar_usuario(text, erp_rol_usuario, text, text, text)'

@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { db } from '../../db.js'
 import { nuevoId } from '../../../lib/id.js'
 import { calcularDescuento, hayDescuento, subtotalDe } from '../../../lib/descuentos.js'
-import { esCantidadValida, subtotal } from '../../../lib/unidades.js'
+import { aUnidades, esCantidadValida, subtotal, UNIDAD_BASE, UNIDAD_BASE_ID } from '../../../lib/unidades.js'
 import { METODOS_ENTREGA } from '../../../lib/entrega.js'
 import { MONEDAS } from '../../../lib/moneda.js'
 import { transferenciaPendiente } from '../../../lib/transferencias.js'
@@ -60,9 +60,10 @@ const esquemaVenta = z.object({
         producto_id: z.string().min(1),
         // El color es el del producto (informativo, opcional): en la venta no se elige.
         color_id: z.string().min(1).nullable().default(null),
-        cantidad: z.number().positive('La cantidad debe ser mayor a 0.').refine(esCantidadValida, 'La cantidad va en unidades enteras.'),
-        // Siempre por unidad.
-        unidad: z.literal('unidad', { message: 'Solo se vende por unidad.' }).default('unidad'),
+        // Cantidad entera de la presentación (2 docenas); unidad_medida_id: en qué se vende (la unidad suelta si no viene).
+        cantidad: z.number().positive('La cantidad debe ser mayor a 0.').refine(esCantidadValida, 'La cantidad va en números enteros.'),
+        unidad_medida_id: z.string().min(1).default(UNIDAD_BASE_ID),
+        // Precio de UNA presentación, en la moneda de la venta.
         precio_cent: z.number().int().min(0),
       }),
     )
@@ -94,8 +95,8 @@ export const ventas = {
   async crear(datos) {
     const d = esquemaVenta.parse(datos)
     const idVenta = nuevoId()
-    await db.transaction('rw', db.ventas, db.venta_items, db.movimientos_stock, db.config, db.cola_sync, db.perfiles, db.productos, db.producto_colores, async () => {
-      // Se guarda una copia del nombre y color: la nota debe seguir diciendo lo mismo aunque el producto cambie después.
+    await db.transaction('rw', [db.ventas, db.venta_items, db.movimientos_stock, db.config, db.cola_sync, db.perfiles, db.productos, db.producto_colores, db.unidades_medida, db.producto_presentaciones], async () => {
+      // Se guarda una copia del nombre, color y presentación: la nota debe seguir diciendo lo mismo aunque el producto cambie después.
       const items = []
       for (const i of d.items) {
         const prod = await db.productos.get(i.producto_id)
@@ -105,6 +106,9 @@ export const ventas = {
           ? await db.producto_colores.get(i.color_id)
           : await db.producto_colores.where('producto_id').equals(prod.id).first()
         if (i.color_id && color?.producto_id !== prod.id) throw new Error(`El color no corresponde a ${prod.codigo}.`)
+        const unidad = i.unidad_medida_id === UNIDAD_BASE_ID ? UNIDAD_BASE : await db.unidades_medida.get(i.unidad_medida_id)
+        const seVende = unidad && (unidad === UNIDAD_BASE || (await db.producto_presentaciones.where({ producto_id: prod.id }).filter((x) => x.unidad_medida_id === unidad.id).count()) > 0)
+        if (!seVende) throw new Error(`${prod.codigo} ya no se vende${unidad ? ` por ${unidad.nombre}` : ' en esa presentación'}. Quitalo y agregalo de nuevo.`)
         items.push({
           ...i,
           color_id: color?.id ?? null,
@@ -113,7 +117,10 @@ export const ventas = {
           codigo: prod.codigo,
           nombre: prod.nombre,
           color_nombre: color?.nombre ?? '',
-          unidades: i.cantidad,
+          unidad_medida_id: unidad.id,
+          unidad_nombre: unidad.nombre,
+          equivalencia: unidad.equivalencia,
+          unidades: aUnidades(i.cantidad, unidad.equivalencia),
           subtotal_cent: subtotal(i.cantidad, i.precio_cent),
         })
       }

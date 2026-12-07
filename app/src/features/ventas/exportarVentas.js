@@ -5,6 +5,7 @@ import { METODOS_ENTREGA } from '../../lib/entrega.js'
 import { crearLibro } from '../../lib/excel.js'
 import { META_MONEDA, totalesPorMoneda } from '../../lib/moneda.js'
 import { MARCA } from '../../lib/marca.js'
+import { unidadDeItem } from '../../lib/unidades.js'
 
 const PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia' }
 const SYNC = { pending: 'Pendiente', synced: 'Sincronizada', error: 'Con problema' }
@@ -42,6 +43,8 @@ export function libroVentas(ventas, filtros = [], montoComision = COMISION_UNIDA
       nombre: i.nombre,
       color: i.color_nombre,
       cantidad: Number(i.cantidad),
+      presentacion: unidadDeItem(i).nombre,
+      unidades: Number(i.unidades) || Number(i.cantidad) * unidadDeItem(i).equivalencia,
       moneda: META_MONEDA[v.moneda].corto,
       precio: i.precio_cent / 100,
       subtotal: i.subtotal_cent / 100,
@@ -95,9 +98,11 @@ export function libroVentas(ventas, filtros = [], montoComision = COMISION_UNIDA
           { titulo: 'Código', clave: 'codigo', ancho: 10 },
           { titulo: 'Producto', clave: 'nombre', ancho: 32 },
           { titulo: 'Color', clave: 'color', ancho: 14 },
-          { titulo: 'Unidades', clave: 'cantidad', tipo: 'entero', ancho: 10 },
+          { titulo: 'Cantidad', clave: 'cantidad', tipo: 'entero', ancho: 10 },
+          { titulo: 'Se vendió por', clave: 'presentacion', ancho: 13 },
+          { titulo: 'Unidades', clave: 'unidades', tipo: 'entero', ancho: 10 },
           { titulo: 'Moneda', clave: 'moneda', ancho: 9 },
-          { titulo: 'Precio por unidad', clave: 'precio', tipo: 'dinero', ancho: 16 },
+          { titulo: 'Precio (de lo vendido)', clave: 'precio', tipo: 'dinero', ancho: 18 },
           { titulo: 'Subtotal', clave: 'subtotal', tipo: 'dinero', ancho: 13 },
           { titulo: 'Estado', clave: 'estado', ancho: 10, tono: anulada },
         ],

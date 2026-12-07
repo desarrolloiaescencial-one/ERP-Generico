@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { db } from './db.js'
 import { CANTIDAD_PRODUCTOS, cargarFixture, PERFILES_PRUEBA } from '../test/fixture.js'
-import { config, perfiles, productos, stock, ventas } from './repos/index.js'
+import { config, perfiles, productos, stock, unidades, ventas } from './repos/index.js'
 import { pendientes, procesar } from './sync/cola.js'
 
 beforeAll(async () => {
@@ -94,7 +94,7 @@ describe('venta, stock y cola', () => {
     expect(venta.items[0]).toMatchObject({ codigo: p.codigo, nombre: p.nombre, color_nombre: color.nombre })
     expect(venta.total_cent).toBe(2 * p.precio_usd_cent)
     expect(venta.sync_status).toBe('pending')
-    expect(venta.items[0]).toMatchObject({ unidad: 'unidad', cantidad: 2, unidades: 2 })
+    expect(venta.items[0]).toMatchObject({ unidad_nombre: 'unidad', equivalencia: 1, cantidad: 2, unidades: 2 })
     expect(await stock.stockDe(p.id)).toBe(antes - 2)
     expect(await pendientes()).toBeGreaterThanOrEqual(1)
 
@@ -108,7 +108,7 @@ describe('venta, stock y cola', () => {
     })
     expect(otra.numero).toBe('NV-AM-0002')
     expect(otra.items[0]).toMatchObject({ color_id: color.id, color_nombre: color.nombre })
-    expect(otra.items[0]).toMatchObject({ unidad: 'unidad', unidades: 1 })
+    expect(otra.items[0]).toMatchObject({ unidad_nombre: 'unidad', unidades: 1 })
     expect(await stock.stockDe(p.id)).toBe(antes - 3)
   })
 
@@ -118,10 +118,35 @@ describe('venta, stock y cola', () => {
     const v = await ventas.crear({ vendedor_id: 'p-alex', moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo', items: [{ producto_id: p.id, cantidad: 5, precio_cent: 100 }] })
     expect(v.items[0]).toMatchObject({ color_id: null, color_nombre: '' })
     expect(await stock.stockDe(p.id)).toBe(antes - 5)
-    // Solo por unidad: nada de fracciones ni docenas.
+    // Nada de fracciones, ni presentaciones que el producto no tiene.
     const base = { vendedor_id: 'p-alex', moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo' }
-    await expect(ventas.crear({ ...base, items: [{ producto_id: p.id, cantidad: 1.5, precio_cent: 100 }] })).rejects.toThrow(/unidades enteras/)
-    await expect(ventas.crear({ ...base, items: [{ producto_id: p.id, cantidad: 1, unidad: 'docena', precio_cent: 100 }] })).rejects.toThrow(/por unidad/)
+    await expect(ventas.crear({ ...base, items: [{ producto_id: p.id, cantidad: 1.5, precio_cent: 100 }] })).rejects.toThrow(/números enteros/)
+    const fardo = await unidades.crear({ nombre: 'Fardo', equivalencia: 50 })
+    await expect(ventas.crear({ ...base, items: [{ producto_id: p.id, cantidad: 1, unidad_medida_id: fardo.id, precio_cent: 100 }] })).rejects.toThrow(/ya no se vende por fardo/)
+  })
+
+  it('vende por docena: descuenta cantidad × equivalencia y la nota guarda la presentación', async () => {
+    const docena = await unidades.crear({ nombre: ' Docena ', equivalencia: 12 })
+    expect(docena).toMatchObject({ nombre: 'docena', equivalencia: 12 })
+    await expect(unidades.crear({ nombre: 'DOCENA', equivalencia: 6 })).rejects.toThrow(/Ya existe/)
+    await expect(unidades.crear({ nombre: 'unidad', equivalencia: 6 })).rejects.toThrow(/unidad base/)
+    await expect(unidades.crear({ nombre: 'par', equivalencia: 1 })).rejects.toThrow(/2 unidades o más/)
+    const { p, antes } = await productoConStock()
+    const conDocena = await productos.actualizar(p.id, { ...p, presentaciones: [{ unidad_medida_id: docena.id, precio_usd_cent: null }] })
+    expect(conDocena.presentaciones).toEqual([expect.objectContaining({ unidad_medida_id: docena.id, precio_usd_cent: null, unidad: expect.objectContaining({ nombre: 'docena' }) })])
+    // Editar sin mandar presentaciones (ej. importación) no las borra.
+    const { presentaciones: _sin, ...sinPresentaciones } = conDocena
+    expect((await productos.actualizar(p.id, sinPresentaciones)).presentaciones).toHaveLength(1)
+    await expect(unidades.eliminar(docena.id)).rejects.toThrow(/La usan 1 producto/)
+
+    const v = await ventas.crear({ vendedor_id: 'p-alex', moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo', items: [{ producto_id: p.id, cantidad: 2, unidad_medida_id: docena.id, precio_cent: 9000 }] })
+    expect(v.items[0]).toMatchObject({ unidad_medida_id: docena.id, unidad_nombre: 'docena', equivalencia: 12, cantidad: 2, unidades: 24, subtotal_cent: 18000 })
+    expect(v.total_cent).toBe(18000)
+    expect(await stock.stockDe(p.id)).toBe(antes - 24)
+    const enCola = await db.cola_sync.where('entidad_id').equals(v.id).first()
+    expect(enCola.payload.movimientos[0].delta).toBe(-24)
+    await ventas.anular(v.id, { motivo: 'prueba', usuario_id: 'p-alex' })
+    expect(await stock.stockDe(p.id)).toBe(antes)
   })
 
   it('el descuento queda registrado: el total es lo cobrado y viaja en la cola', async () => {

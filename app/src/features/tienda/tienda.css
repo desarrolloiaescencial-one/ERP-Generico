@@ -1,15 +1,15 @@
-/* Paleta y detalles de la tienda pública (neutra: se reemplaza por la de la marca).
+/* Paleta y detalles de la tienda pública (misma paleta que Natali Store).
    Están acotados a .tienda: no cambian ningún color del sistema interno de notas. */
 .tienda {
-  --t-fondo: #f6f7f9;
-  --t-primario: #23405a;
-  --t-primario-oscuro: #182f43;
-  --t-acento: #4f7a9a;
-  --t-acento-suave: #9db8cc;
-  --t-tinte: #dbe6ef;
-  --t-borde: #dfe3e8;
-  --t-tinta: #1c2530;
-  --t-suave: #5d6875;
+  --t-fondo: #fbf4f1;
+  --t-primario: #631b36;
+  --t-primario-oscuro: #4a1228;
+  --t-acento: #c26f4f;
+  --t-acento-suave: #d4958a;
+  --t-tinte: #f6cbcb;
+  --t-borde: #e3d6bf;
+  --t-tinta: #2b1d22;
+  --t-suave: #6f5e63;
   background-color: var(--t-fondo);
   color: var(--t-tinta);
 
@@ -18,8 +18,8 @@
   --color-tinta: var(--t-primario);
   --color-tinta-hover: var(--t-primario-oscuro);
   --color-fondo: var(--t-fondo);
-  --color-superficie: #ffffff;
-  --color-superficie-2: #eef1f5;
+  --color-superficie: #fffaf8;
+  --color-superficie-2: #f6ece6;
   --color-borde: var(--t-borde);
   --color-texto: var(--t-tinta);
   --color-texto-suave: var(--t-suave);
@@ -41,7 +41,7 @@
 }
 .tienda a:hover .t-tarjeta-foto {
   transform: translateY(-2px);
-  box-shadow: 0 10px 24px -14px rgb(35 64 90 / 0.45);
+  box-shadow: 0 10px 24px -14px rgb(99 27 54 / 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -77,7 +77,7 @@
   border-radius: 999px;
   background: var(--t-primario);
   border: 3px solid #fff;
-  box-shadow: 0 0 0 1px rgb(35 64 90 / 0.35);
+  box-shadow: 0 0 0 1px rgb(99 27 54 / 0.35);
 }
 .tienda .t-pin-etiqueta {
   position: absolute;

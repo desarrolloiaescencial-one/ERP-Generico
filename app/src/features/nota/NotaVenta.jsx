@@ -2,7 +2,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { urlDeImagen } from '../../lib/blobUrl.js'
 import { etiquetaDescuento, hayDescuento, subtotalDe } from '../../lib/descuentos.js'
 import { unidadesDe } from '../../lib/comisiones.js'
-import { textoCantidad } from '../../lib/unidades.js'
+import { nombreUnidad, textoCantidad, unidadDeItem } from '../../lib/unidades.js'
 import { METODOS_ENTREGA } from '../../lib/entrega.js'
 import { fechaLarga } from '../../lib/fechas.js'
 import { formatear } from '../../lib/moneda.js'
@@ -80,18 +80,28 @@ export default function NotaVenta({ venta, cfg, equipo }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {venta.items.map((i) => (
-                    <tr key={i.id}>
-                      <td className="cod">{i.codigo}</td>
-                      <td>
-                        {i.nombre}
-                        <span className="color">{i.color_nombre}</span>
-                      </td>
-                      <td className="num">{textoCantidad(i.cantidad)}</td>
-                      <td className="num">{formatear(i.precio_cent, venta.moneda)}</td>
-                      <td className="num">{formatear(i.subtotal_cent, venta.moneda)}</td>
-                    </tr>
-                  ))}
+                  {venta.items.map((i) => {
+                    // Por unidad: solo el número. Otra presentación: "2 docenas (24 u.)" y el precio es por docena.
+                    const u = unidadDeItem(i)
+                    return (
+                      <tr key={i.id}>
+                        <td className="cod">{i.codigo}</td>
+                        <td>
+                          {i.nombre}
+                          <span className="color">{i.color_nombre}</span>
+                        </td>
+                        <td className="num">
+                          {textoCantidad(i.cantidad)}
+                          {u.equivalencia > 1 && <> {nombreUnidad(u, i.cantidad)}<span className="color">{textoCantidad(i.cantidad * u.equivalencia)} u.</span></>}
+                        </td>
+                        <td className="num">
+                          {formatear(i.precio_cent, venta.moneda)}
+                          {u.equivalencia > 1 && <span className="color">c/{u.nombre}</span>}
+                        </td>
+                        <td className="num">{formatear(i.subtotal_cent, venta.moneda)}</td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
 

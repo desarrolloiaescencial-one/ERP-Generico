@@ -122,6 +122,11 @@ async function crearBase(puerto, configReal) {
       await db.query(`insert into erp_categorias (id, nombre, orden) values ($1, $2, $3)`, [id, nombreCat, orden++])
     }
   }
+  // Unidades de medida de ejemplo: uno de cada tres productos se vende también por docena (precio calculado) y por
+  // caja de 24 (precio propio, más barato por unidad).
+  const docena = uuidDe('unidad:docena')
+  const caja = uuidDe('unidad:caja')
+  await db.query(`insert into erp_unidades_medida (id, nombre, equivalencia) values ($1, 'docena', 12), ($2, 'caja', 24)`, [docena, caja])
   let i = 0
   for (const f of archivos) {
     const codigo = `F${String(30 + i).padStart(4, '0')}`
@@ -133,6 +138,13 @@ async function crearBase(puerto, configReal) {
     )
     await db.query(`insert into erp_producto_fotos (id, producto_id, orden, ruta) values ($1, $2, 0, $3)`, [uuidDe(`foto:${codigo}:0`), id, `${codigo}/${f}`])
     await db.query(`insert into erp_movimientos_stock (id, producto_id, tipo, delta, motivo, creado_en) values ($1, $2, 'entrada', 72, 'Stock inicial de demostración', now())`, [uuidDe(`stock:${codigo}`), id])
+    if (i % 3 === 0) {
+      const precioCaja = Math.round([1200, 900, 1500, 750][i % 4] * 24 * 0.85)
+      await db.query(
+        `insert into erp_producto_presentaciones (id, producto_id, unidad_medida_id, precio_usd_cent, orden) values ($1, $2, $3, null, 0), ($4, $2, $5, $6, 1)`,
+        [uuidDe(`presentacion:${codigo}:docena`), id, docena, uuidDe(`presentacion:${codigo}:caja`), caja, precioCaja],
+      )
+    }
     i += 1
   }
 

@@ -1,5 +1,6 @@
 import { Badge } from '../../components/ui/index.js'
 import Foto from './Foto.jsx'
+import PreciosPresentaciones from './PreciosPresentaciones.jsx'
 import Precio from './Precio.jsx'
 
 // Tarjeta de la grilla: la foto manda. Foto, etiqueta "Nuevo", código, nombre y precio.
@@ -20,6 +21,7 @@ export default function ProductoCard({ producto, onAbrir, mostrarPrecio = true, 
       <span className="flex flex-col gap-0.5 px-0.5">
         <span className="line-clamp-2 text-[0.9375rem] font-medium leading-snug group-hover:text-tinta">{producto.nombre}</span>
         {mostrarPrecio && <Precio usdCent={producto.precio_usd_cent} className="text-sm" />}
+        <PreciosPresentaciones producto={producto} compacto />
       </span>
     </button>
   )

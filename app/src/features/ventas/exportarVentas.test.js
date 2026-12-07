@@ -26,7 +26,7 @@ describe('exportar ventas a Excel', () => {
     const hDetalle = wb.getWorksheet('Detalle')
     expect(hVentas.rowCount - PRIMERA_FILA_DATOS + 1).toBe(lista.length)
     expect(hDetalle.rowCount - PRIMERA_FILA_DATOS + 1).toBe(lista.reduce((t, v) => t + v.items.length, 0))
-    expect(hVentas.getCell(PRIMERA_FILA_DATOS - 1, 1).fill.fgColor.argb).toBe('FF2F5675')
+    expect(hVentas.getCell(PRIMERA_FILA_DATOS - 1, 1).fill.fgColor.argb).toBe('FF8A3A63')
 
     const totalesExcel = {}
     hVentas.eachRow((row, n) => {

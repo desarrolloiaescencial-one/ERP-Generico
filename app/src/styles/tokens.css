@@ -4,25 +4,25 @@
   --font-cuerpo: 'DM Sans Variable', system-ui, sans-serif;
 
   /* Base cálida: crema de fondo, tarjetas blancas. */
-  --color-fondo: #f7f8fa;
+  --color-fondo: #fbf7f3;
   --color-superficie: #ffffff;
-  --color-superficie-2: #f0f2f5;
+  --color-superficie-2: #f6f1ec;
   --color-campo: #ffffff;
-  --color-borde: #e2e6eb;
-  --color-borde-fuerte: #ccd3db;
-  --color-borde-campo: #8f99a5;
-  --color-texto: #1f2733;
-  --color-texto-suave: #525c69;
-  --color-texto-tenue: #616b78;
+  --color-borde: #ece4dd;
+  --color-borde-fuerte: #d9cfc7;
+  --color-borde-campo: #b8adb5;
+  --color-texto: #2a2230;
+  --color-texto-suave: #5c5663;
+  --color-texto-tenue: #6f6875;
 
-  /* Acento único: azul pizarra. "tinta" = color de acción (botón primario, selección, foco). */
-  --color-tinta: #2f5675;
-  --color-tinta-hover: #264862;
+  /* Acento único: ciruela. "tinta" = color de acción (botón primario, selección, foco). */
+  --color-tinta: #8a3a63;
+  --color-tinta-hover: #732f52;
   --color-sobre-tinta: #ffffff;
-  --color-tinte: #e7eef5;
-  --color-tinte-2: #d6e2ec;
-  --color-sobre-tinte: #22405a;
-  --color-pie: #1e2833;
+  --color-tinte: #f6e8ef;
+  --color-tinte-2: #efd9e4;
+  --color-sobre-tinte: #6e2a4d;
+  --color-pie: #2b2230;
   --color-sobre-pie: #ffffff;
 
   --color-exito: #166534;
@@ -35,11 +35,11 @@
   --color-info-fondo: #e8f0fb;
   --color-whatsapp: #0b7a52;
 
-  /* Sombras con el tinte del texto (no negro puro). */
-  --shadow-tarjeta: 0 1px 2px rgb(31 39 51 / 0.04), 0 2px 8px -2px rgb(31 39 51 / 0.06);
-  --shadow-elevada: 0 2px 4px rgb(31 39 51 / 0.04), 0 12px 28px -8px rgb(31 39 51 / 0.14);
-  --shadow-flotante: 0 8px 16px -4px rgb(31 39 51 / 0.08), 0 24px 56px -12px rgb(31 39 51 / 0.24);
-  --shadow-boton: 0 1px 2px rgb(31 39 51 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  /* Sombras cálidas (tinte del texto, no negro puro). */
+  --shadow-tarjeta: 0 1px 2px rgb(42 34 48 / 0.04), 0 2px 8px -2px rgb(42 34 48 / 0.06);
+  --shadow-elevada: 0 2px 4px rgb(42 34 48 / 0.04), 0 12px 28px -8px rgb(42 34 48 / 0.14);
+  --shadow-flotante: 0 8px 16px -4px rgb(42 34 48 / 0.08), 0 24px 56px -12px rgb(42 34 48 / 0.24);
+  --shadow-boton: 0 1px 2px rgb(42 34 48 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.12);
 
   /* Movimiento (ver DESIGN.md): salida fuerte para entradas y feedback; cajón para la hoja inferior. */
   --ease-salida: cubic-bezier(0.23, 1, 0.32, 1);

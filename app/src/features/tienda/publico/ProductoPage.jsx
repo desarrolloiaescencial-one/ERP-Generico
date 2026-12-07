@@ -7,8 +7,10 @@ import { avisarAgregado, rectDe } from '../data/avisosCarrito.js'
 import { guardarCarrito, useCarrito } from '../data/carritoStore.js'
 import { supabaseUrl } from '../data/clientePublico.js'
 import { enlaceWhatsApp, useAjustesTienda } from '../contexto.js'
-import { normalizarCantidad } from '../../../lib/unidades.js'
-import { agregarLinea } from '../lib/carrito.js'
+import { formatear } from '../../../lib/moneda.js'
+import { normalizarCantidad, textoConUnidad } from '../../../lib/unidades.js'
+import { agregarLinea, opcionesTienda } from '../lib/carrito.js'
+import { precioPublico } from '../lib/precioPublico.js'
 import { fotosDe } from '../lib/fotos.js'
 import { RUTA_CATALOGO } from '../rutas.js'
 import PrecioBloque from './PrecioBloque.jsx'
@@ -25,6 +27,8 @@ export default function ProductoPage() {
   const carrito = useCarrito()
   const [agregado, setAgregado] = useState(null)
   const [cantidad, setCantidad] = useState(1)
+  // Presentación elegida (null = por unidad). Se guarda con el id del producto: al cambiar de producto vuelve a la unidad.
+  const [eleccionUnidad, setEleccionUnidad] = useState({ id, unidadId: null })
   const reinicio = useRef(null)
   // La foto elegida es de un producto concreto: al cambiar de producto vuelve a la primera sin tocar estado en un efecto.
   const [eleccion, setEleccion] = useState({ id, i: 0 })
@@ -52,6 +56,12 @@ export default function ProductoPage() {
   if (!producto) return <div className="flex flex-col gap-4">{volver}<EmptyState icono={SearchX} titulo="Este modelo ya no está disponible" texto="Volvé al catálogo para ver los demás." /></div>
 
   const wa = enlaceWhatsApp(ajustes?.whatsapp_tienda, `Hola, quiero consultar por el modelo ${producto.codigo} - ${producto.nombre}`)
+  const opciones = opcionesTienda(producto)
+  const opcion = (eleccionUnidad.id === id && opciones.find((o) => o.id === eleccionUnidad.unidadId)) || opciones[0]
+  const elegir = (unidadId) => {
+    setEleccionUnidad({ id, unidadId })
+    setCantidad(1)
+  }
 
   return (
     <article className="flex flex-col gap-6">
@@ -84,31 +94,52 @@ export default function ProductoPage() {
             <h1 className="text-3xl tracking-tight md:text-4xl">{producto.nombre}</h1>
           </div>
           {producto.descripcion && <p className="whitespace-pre-line text-texto-suave">{producto.descripcion}</p>}
-          <PrecioBloque producto={producto} ajustes={ajustes} />
-          <p className="text-sm text-texto-suave">Se vende por unidad.</p>
+          {opciones.length > 1 && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-semibold">¿Cómo lo querés?</legend>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {opciones.map((o) => {
+                  // Precio de cada presentación en USD (o "a consultar" si los precios están ocultos).
+                  const usd = precioPublico({ precioUsdCent: o.precio_usd_cent, ajustes }).monedas[0]
+                  return (
+                    <label key={o.id ?? 'unidad'} className="flex cursor-pointer flex-col rounded-xl border border-(--t-borde) bg-white px-3 py-2.5 transition-colors hover:border-(--t-primario)/50 has-checked:border-(--t-primario) has-checked:bg-(--t-tinte)/35 has-focus-visible:outline-2 has-focus-visible:outline-(--t-primario)">
+                      <input type="radio" name="presentacion" checked={o.id === opcion.id} onChange={() => elegir(o.id)} className="sr-only" />
+                      <span className="text-sm font-semibold first-letter:uppercase">{o.nombre}</span>
+                      <span className="t-suave text-xs">{o.equivalencia > 1 ? `${o.equivalencia} unidades` : 'suelta'}</span>
+                      <span className="mt-1 text-sm font-medium tabular-nums">{usd ? formatear(usd.unidad, usd.moneda) : 'A consultar'}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
+          )}
+          <PrecioBloque producto={producto} ajustes={ajustes} opcion={opcion} />
+          <p className="text-sm text-texto-suave">
+            {opciones.length === 1 ? 'Se vende por unidad.' : opcion.equivalencia > 1 ? `1 ${opcion.nombre} = ${opcion.equivalencia} unidades.` : 'Por unidad suelta.'}
+          </p>
           <div className="flex flex-wrap items-center gap-3">
             <div className="inline-flex items-center rounded-full border border-(--t-borde) bg-white">
-              <button type="button" aria-label="Una unidad menos" disabled={cantidad <= 1} onClick={() => setCantidad((n) => normalizarCantidad(n - 1))} className="inline-flex size-12 items-center justify-center rounded-full hover:bg-(--t-borde)/50 disabled:opacity-40">
+              <button type="button" aria-label={`Restar 1 ${opcion.nombre}`} disabled={cantidad <= 1} onClick={() => setCantidad((n) => normalizarCantidad(n - 1))} className="inline-flex size-12 items-center justify-center rounded-full hover:bg-(--t-borde)/50 disabled:opacity-40">
                 <Minus size={16} aria-hidden />
               </button>
-              <span className="min-w-14 text-center text-sm font-semibold tabular-nums" aria-live="polite" aria-label={`${cantidad} ${cantidad === 1 ? 'unidad' : 'unidades'}`}>{cantidad}</span>
-              <button type="button" aria-label="Una unidad más" onClick={() => setCantidad((n) => normalizarCantidad(n + 1))} className="inline-flex size-12 items-center justify-center rounded-full hover:bg-(--t-borde)/50">
+              <span className="min-w-14 text-center text-sm font-semibold tabular-nums" aria-live="polite" aria-label={textoConUnidad(cantidad, opcion)}>{cantidad}</span>
+              <button type="button" aria-label={`Sumar 1 ${opcion.nombre}`} onClick={() => setCantidad((n) => normalizarCantidad(n + 1))} className="inline-flex size-12 items-center justify-center rounded-full hover:bg-(--t-borde)/50">
                 <Plus size={16} aria-hidden />
               </button>
             </div>
             <button
               type="button"
               onClick={(e) => {
-                guardarCarrito(agregarLinea(carrito, producto, cantidad))
+                guardarCarrito(agregarLinea(carrito, producto, cantidad, opcion))
                 // El marco de la tienda hace volar la foto hasta el ícono del pedido y muestra el aviso.
-                avisarAgregado({ nombre: producto.nombre, cantidad, foto: fotos[0], desde: rectDe(e.currentTarget) })
+                avisarAgregado({ nombre: producto.nombre, cantidad, unidad: opcion.nombre, foto: fotos[0], desde: rectDe(e.currentTarget) })
                 setAgregado(true)
                 clearTimeout(reinicio.current)
                 reinicio.current = setTimeout(() => setAgregado(null), 1600)
               }}
               className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-pildora px-5 text-sm font-medium transition-colors ${agregado ? 'bg-whatsapp text-sobre-tinta' : 'bg-tinta text-sobre-tinta'}`}
             >
-              {agregado ? <><Check size={16} aria-hidden /> Agregado</> : `Agregar ${cantidad === 1 ? '1 unidad' : `${cantidad} unidades`}`}
+              {agregado ? <><Check size={16} aria-hidden /> Agregado</> : `Agregar ${textoConUnidad(cantidad, opcion)}`}
             </button>
           </div>
           {wa && (

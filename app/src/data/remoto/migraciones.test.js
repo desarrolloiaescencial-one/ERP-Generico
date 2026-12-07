@@ -254,10 +254,10 @@ describe('registrar_venta', () => {
     await expect(registrar(U.alex, venta({ total_cent: 1 }))).rejects.toThrow(/no coincide/)
     const porDocena = venta({ numero: 'NV-AM-0097' })
     porDocena.items[0] = { ...porDocena.items[0], unidad: 'docena', cantidad: 2, unidades: 24, precio_cent: 12000 }
-    await expect(registrar(U.alex, porDocena)).rejects.toThrow(/Solo se vende por unidad/)
+    await expect(registrar(U.alex, porDocena)).rejects.toThrow(/cantidades enteras de su presentación/)
     const fraccion = venta({ numero: 'NV-AM-0098', total_cent: 24 * 1000 + 12 * 500 + 500 })
     fraccion.items[0] = { ...fraccion.items[0], cantidad: 24.5, subtotal_cent: 24500 }
-    await expect(registrar(U.alex, fraccion)).rejects.toThrow(/Solo se vende por unidad/)
+    await expect(registrar(U.alex, fraccion)).rejects.toThrow(/cantidades enteras de su presentación/)
     const malo = venta()
     malo.movimientos[0].delta = 24
     await expect(registrar(U.alex, malo)).rejects.toThrow(/debe restar stock/)
@@ -454,7 +454,7 @@ describe('catálogo público (sin login)', () => {
 
   it('no expone stock, costos ni datos internos', async () => {
     const [fila] = await como(null, () => q("select * from erp_catalogo_publico where codigo = 'MN-001'"))
-    expect(Object.keys(fila).sort()).toEqual(['categoria', 'codigo', 'colores', 'descripcion', 'fotos', 'id', 'nombre', 'nuevo', 'precio_usd_cent'])
+    expect(Object.keys(fila).sort()).toEqual(['categoria', 'codigo', 'colores', 'descripcion', 'fotos', 'id', 'nombre', 'nuevo', 'precio_usd_cent', 'presentaciones'])
   })
 
   it('el precio solo aparece si la administración lo habilita; los productos dados de baja no aparecen', async () => {
@@ -465,6 +465,77 @@ describe('catálogo público (sin login)', () => {
     const p = JSON.stringify({ id: PROD, codigo: 'MN-001', nombre: 'Blusa', categoria: null, precio_usd_cent: 10000, activo: false, colores: [{ id: ROJO, nombre: 'Rojo' }], fotos: [] })
     await como(U.admin, () => q('select erp_guardar_producto($1::jsonb)', [p]))
     expect(await como(null, () => q("select 1 from erp_catalogo_publico where codigo = 'MN-001'"))).toHaveLength(0)
+  })
+})
+
+describe('unidades de medida y presentaciones', () => {
+  const BASE = '00000000-0000-4000-8000-000000000001'
+  const DOCENA = 'b0000000-0000-4000-8000-000000000012'
+  const CAJA = 'b0000000-0000-4000-8000-000000000024'
+  const PANTALON = 'c0000000-0000-4000-8000-000000000001'
+  const guardarUnidad = (u, p) => como(u, () => q('select erp_guardar_unidad($1::jsonb)', [JSON.stringify(p)]))
+  const guardarProducto = (u, p) => como(u, () => q('select erp_guardar_producto($1::jsonb)', [JSON.stringify(p)]))
+  const pantalon = { id: PANTALON, codigo: 'PT-001', nombre: 'Pantalón', categoria: null, precio_usd_cent: 1000, colores: [], fotos: [{ id: uuid(), orden: 0, ruta: 'PT-001/a.jpg' }] }
+  const presentacionesDe = () => q('select unidad_medida_id, precio_usd_cent, orden from erp_producto_presentaciones where producto_id = $1 order by orden', [PANTALON])
+
+  it('la unidad base existe sola; administración y depósito crean unidades, el resto no; la base no se toca', async () => {
+    expect(await q('select nombre, equivalencia from erp_unidades_medida where id = $1', [BASE])).toEqual([{ nombre: 'unidad', equivalencia: 1 }])
+    await guardarUnidad(U.admin, { id: DOCENA, nombre: ' Docena ', equivalencia: 12 })
+    await guardarUnidad(U.monica, { id: CAJA, nombre: 'caja', equivalencia: 24 })
+    expect(await q('select nombre, equivalencia from erp_unidades_medida where id = $1', [DOCENA])).toEqual([{ nombre: 'docena', equivalencia: 12 }])
+    await expect(guardarUnidad(U.alex, { id: uuid(), nombre: 'fardo', equivalencia: 50 })).rejects.toThrow(/no puede modificar las unidades/)
+    await expect(guardarUnidad(U.admin, { id: BASE, nombre: 'pieza', equivalencia: 1 })).rejects.toThrow(/unidad base no se puede/)
+    await expect(guardarUnidad(U.admin, { id: uuid(), nombre: 'par', equivalencia: 1 })).rejects.toThrow(/2 unidades o más/)
+    await expect(guardarUnidad(U.admin, { id: uuid(), nombre: 'DOCENA', equivalencia: 12 })).rejects.toThrow(/Ya existe/)
+    await expect(como(U.admin, () => q("insert into erp_unidades_medida (id, nombre, equivalencia) values (gen_random_uuid(), 'x', 2)"))).rejects.toThrow(/permission denied/)
+  })
+
+  it('guardar_producto guarda las presentaciones (precio calculado o propio) y sin la clave las deja como están', async () => {
+    await guardarProducto(U.admin, { ...pantalon, presentaciones: [{ id: uuid(), unidad_medida_id: DOCENA, precio_usd_cent: null, orden: 0 }, { id: uuid(), unidad_medida_id: CAJA, precio_usd_cent: 20000, orden: 1 }, { id: uuid(), unidad_medida_id: BASE, precio_usd_cent: 5, orden: 2 }] })
+    expect(await presentacionesDe()).toEqual([{ unidad_medida_id: DOCENA, precio_usd_cent: null, orden: 0 }, { unidad_medida_id: CAJA, precio_usd_cent: 20000, orden: 1 }])
+    // Un equipo con la versión anterior edita el producto sin mandar presentaciones: no se pierden.
+    await guardarProducto(U.monica, { ...pantalon, nombre: 'Pantalón recto' })
+    expect(await presentacionesDe()).toHaveLength(2)
+    await expect(guardarProducto(U.admin, { ...pantalon, presentaciones: [{ id: uuid(), unidad_medida_id: uuid(), precio_usd_cent: null, orden: 0 }] })).rejects.toThrow(/todavía no llegó/)
+    expect(await presentacionesDe()).toHaveLength(2)
+  })
+
+  it('una unidad en uso no se elimina; cambiarla avanza el updated_at de sus productos', async () => {
+    await expect(guardarUnidad(U.admin, { id: CAJA, nombre: 'caja', equivalencia: 24, eliminado: true })).rejects.toThrow(/quitala de sus presentaciones/)
+    const [{ antes }] = await q('select updated_at as antes from erp_productos where id = $1', [PANTALON])
+    await guardarUnidad(U.admin, { id: CAJA, nombre: 'caja', equivalencia: 20 })
+    const [{ despues }] = await q('select updated_at as despues from erp_productos where id = $1', [PANTALON])
+    expect(new Date(despues).getTime()).toBeGreaterThan(new Date(antes).getTime())
+  })
+
+  it('el catálogo público muestra las presentaciones con su precio (calculado = equivalencia × precio por unidad)', async () => {
+    await como(U.admin, () => q("update erp_config set valor = 'true' where clave = 'mostrar_precios_publico'"))
+    const [fila] = await como(null, () => q("select precio_usd_cent, presentaciones from erp_catalogo_publico where codigo = 'PT-001'"))
+    expect(fila.precio_usd_cent).toBe(1000)
+    expect(fila.presentaciones).toEqual([{ unidad: 'docena', equivalencia: 12, precio_usd_cent: 12000 }, { unidad: 'caja', equivalencia: 20, precio_usd_cent: 20000 }])
+    await como(U.admin, () => q("update erp_config set valor = 'false' where clave = 'mostrar_precios_publico'"))
+    const [oculto] = await como(null, () => q("select presentaciones from erp_catalogo_publico where codigo = 'PT-001'"))
+    expect(oculto.presentaciones.map((p) => p.precio_usd_cent)).toEqual([null, null])
+    await expect(como(null, () => q('select * from erp_producto_presentaciones'))).rejects.toThrow(/permission denied/)
+  })
+
+  it('vender 2 docenas descuenta 24 unidades y la nota guarda la presentación; exige unidades = cantidad × equivalencia', async () => {
+    const v = venta({ numero: 'NV-AM-0500', total_cent: 2 * 11000 + 3 * 1000 })
+    v.items = [
+      { id: uuid(), producto_id: PANTALON, color_id: null, codigo: 'PT-001', nombre: 'Pantalón', color_nombre: '', cantidad: 2, unidad_medida_id: DOCENA, unidad_nombre: 'docena', equivalencia: 12, unidades: 24, precio_cent: 11000, subtotal_cent: 22000 },
+      { id: uuid(), producto_id: PANTALON, color_id: null, codigo: 'PT-001', nombre: 'Pantalón', color_nombre: '', cantidad: 3, unidad_medida_id: BASE, unidad_nombre: 'unidad', equivalencia: 1, unidades: 3, precio_cent: 1000, subtotal_cent: 3000 },
+    ]
+    v.movimientos = v.items.map((i) => ({ id: uuid(), producto_id: PANTALON, color_id: null, delta: -i.unidades, motivo: v.numero, creado_en: v.creada_en }))
+    await registrar(U.alex, v)
+    expect(await q('select unidad_nombre, equivalencia, cantidad::int as cantidad, unidades from erp_venta_items where venta_id = $1 order by unidades desc', [v.id])).toEqual([
+      { unidad_nombre: 'docena', equivalencia: 12, cantidad: 2, unidades: 24 },
+      { unidad_nombre: 'unidad', equivalencia: 1, cantidad: 3, unidades: 3 },
+    ])
+    expect((await q('select sum(delta)::int as s from erp_movimientos_stock where producto_id = $1', [PANTALON]))[0].s).toBe(-27)
+
+    const mal = venta({ numero: 'NV-AM-0501', total_cent: 11000 })
+    mal.items = [{ ...v.items[0], id: uuid(), cantidad: 1, unidades: 1, subtotal_cent: 11000 }]
+    await expect(registrar(U.alex, mal)).rejects.toThrow(/cantidades enteras de su presentación/)
   })
 })
 

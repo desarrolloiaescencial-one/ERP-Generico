@@ -9,10 +9,11 @@ import { calcularDescuento, etiquetaDescuento } from '../../lib/descuentos.js'
 import { METODOS_ENTREGA } from '../../lib/entrega.js'
 import { formatear, META_MONEDA, MONEDAS } from '../../lib/moneda.js'
 import { puede } from '../../lib/permisos.js'
+import { aUnidades, opcionDe, opcionesDeVenta } from '../../lib/unidades.js'
 import { useAuth } from '../auth/AuthContext.js'
 import FilaResultado from '../catalogo/FilaResultado.jsx'
 import AgregarSheet from './AgregarSheet.jsx'
-import { lineasSinStock, precioUnidad, textoCantidad, tipoCambioDe, totalDeLineas } from './calculos.js'
+import { lineasSinStock, pedidoPorProducto, precioLinea, precioUnidad, textoCantidad, tipoCambioDe, totalDeLineas, unidadDeLinea } from './calculos.js'
 import DescuentoModal from './DescuentoModal.jsx'
 import LineaVenta from './LineaVenta.jsx'
 import Opcion from './Opcion.jsx'
@@ -61,16 +62,21 @@ export default function NuevaVentaPage() {
   const descuento = puedeDescontar ? estado.descuento : null
 
   const lineas = estado.lineas.filter((l) => mapa.has(l.productoId))
+  // Presentación de cada línea (unidad, docena…). Si el producto ya no se vende así, vuelve a la unidad.
+  const unidadDe = (l) => opcionDe(mapa.get(l.productoId), unidadDeLinea(l)).unidad
+  const equivalenciaDe = (l) => unidadDe(l).equivalencia
   const precios = useMemo(() => {
     if (!tc) return new Map()
-    return new Map(lineas.map((l) => [l.key, precioUnidad({ precioUsdCent: mapa.get(l.productoId).precio_usd_cent, moneda: estado.moneda, tc, manualCent: l.manualCent })]))
+    return new Map(lineas.map((l) => [l.key, precioLinea({ producto: mapa.get(l.productoId), unidadId: unidadDeLinea(l), moneda: estado.moneda, tc, manualCent: l.manualCent })]))
   }, [lineas, mapa, tc, estado.moneda])
+  const pedido = pedidoPorProducto(lineas, equivalenciaDe)
   const subtotalVenta = totalDeLineas(lineas.map((l) => ({ cantidad: l.cantidad, precioCent: precios.get(l.key) ?? 0 })))
   const descuentoCent = calcularDescuento(subtotalVenta, descuento)
   // Un monto fijo puede quedar más grande que el total si después se sacan productos: se avisa y no deja confirmar.
   const descuentoExcedido = descuentoCent > subtotalVenta
   const total = Math.max(0, subtotalVenta - descuentoCent)
-  const unidades = lineas.reduce((t, l) => t + l.cantidad, 0)
+  // Unidades sueltas que se llevan (2 docenas = 24).
+  const unidades = lineas.reduce((t, l) => t + aUnidades(l.cantidad, equivalenciaDe(l)), 0)
 
   if (cfg.cargando || todos.cargando || stock.cargando) return <Skeleton className="h-64" />
   if (cfg.error || todos.error || stock.error) return <ErrorState mensaje="No pudimos preparar la venta." onReintentar={() => { cfg.reintentar(); todos.reintentar(); stock.reintentar() }} />
@@ -100,7 +106,7 @@ export default function NuevaVentaPage() {
         retira_nombre: estado.retira_nombre,
         descuento,
         // Sin color: la venta usa el color del producto (un borrador viejo pudo guardar un color que ya no existe).
-        items: lineas.map((l) => ({ producto_id: l.productoId, color_id: null, cantidad: l.cantidad, unidad: 'unidad', precio_cent: precios.get(l.key) })),
+        items: lineas.map((l) => ({ producto_id: l.productoId, color_id: null, cantidad: l.cantidad, unidad_medida_id: unidadDe(l).id, precio_cent: precios.get(l.key) })),
       })
       borrarBorrador(usuario.id)
       navigate(`/ventas/${venta.id}`, { replace: true, state: { nueva: true } })
@@ -113,7 +119,7 @@ export default function NuevaVentaPage() {
   const alConfirmar = () => {
     setErrorVenta('')
     if (descuentoExcedido) return setErrorVenta(`El descuento es mayor que el total de la venta (${formatear(subtotalVenta, estado.moneda)}). Cambialo o quitalo.`)
-    if (lineasSinStock(lineas, stock.datos).length > 0) setPidiendoConfirmacion(true)
+    if (lineasSinStock(lineas, stock.datos, equivalenciaDe).length > 0) setPidiendoConfirmacion(true)
     else confirmar()
   }
 
@@ -136,7 +142,7 @@ export default function NuevaVentaPage() {
 
             {lineas.length === 0 ? (
               <div className="rounded-tarjeta border border-dashed border-borde-fuerte bg-superficie-2/50">
-                <EmptyState icono={ShoppingBag} titulo="Todavía no agregaste productos" texto="Buscá un modelo por su código y elegí la cantidad de unidades." />
+                <EmptyState icono={ShoppingBag} titulo="Todavía no agregaste productos" texto="Buscá un modelo por su código y elegí en qué se vende (unidad, docena…) y cuánto." />
               </div>
             ) : (
               <ul className="flex flex-col gap-2">
@@ -145,11 +151,15 @@ export default function NuevaVentaPage() {
                     key={l.key}
                     linea={l}
                     producto={mapa.get(l.productoId)}
+                    unidad={unidadDe(l)}
+                    opciones={tc ? opcionesDeVenta(mapa.get(l.productoId)).map((o) => ({ unidad: o.unidad, precioCent: precioUnidad({ precioUsdCent: o.precio_usd_cent, moneda: estado.moneda, tc }) })) : []}
                     precioCent={precios.get(l.key) ?? 0}
                     moneda={estado.moneda}
                     stockProducto={stock.datos[l.productoId] ?? 0}
+                    pedidoProducto={pedido[l.productoId] ?? 0}
                     puedeEditarPrecio={puedeEditarPrecio}
                     onCantidad={(n) => despachar({ tipo: 'cantidad', key: l.key, cantidad: n })}
+                    onUnidad={(unidadId) => despachar({ tipo: 'unidad', key: l.key, unidadId })}
                     onPrecio={(cent) => despachar({ tipo: 'precio_manual', key: l.key, cent })}
                     onQuitar={() => despachar({ tipo: 'quitar', key: l.key })}
                   />

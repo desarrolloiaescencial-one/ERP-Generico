@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agregarLinea, cambiarCantidad, carritoVacio, normalizarCarrito, quitarLinea } from '../lib/carrito.js'
+import { agregarLinea, cambiarCantidad, carritoVacio, normalizarCarrito, opcionesTienda, quitarLinea } from '../lib/carrito.js'
 import { monedasDisponibles, resumirPedido, sinConfirmar } from '../lib/pedido.js'
 import { armarEnvio, detallePedido, LIMITE_ENLACE } from '../lib/mensaje.js'
 
@@ -160,5 +160,51 @@ describe('mensaje de WhatsApp', () => {
 
   it('recibir en lugar de retirar', () => {
     expect(detallePedido({ ...base, entrega: { tipo: 'recibir' }, pago: 'efectivo' })).toMatch(/Pago: efectivo en el local[\s\S]*Entrega: quiero recibirlo/)
+  })
+})
+
+describe('presentaciones (docena, caja…)', () => {
+  const DOC = 'u-docena'
+  const conDocena = (precioDocena = 10000) => prod('a', 'A1', 1000, { presentaciones: [{ id: DOC, unidad: 'docena', equivalencia: 12, precio_usd_cent: precioDocena }] })
+
+  it('un carrito v2 (todo por unidad) se conserva como líneas por unidad', () => {
+    const c = normalizarCarrito({ v: 2, lineas: [{ id: 'a', codigo: 'A1', nombre: 'A', precioUsdCent: 1000, cantidad: 3 }] })
+    expect(c.v).toBe(3)
+    expect(c.lineas[0]).toMatchObject({ clave: 'a', id: 'a', unidadId: null, unidad: 'unidad', equivalencia: 1, cantidad: 3 })
+  })
+
+  it('las opciones son la unidad y las presentaciones válidas; lo inválido se ignora', () => {
+    const p = prod('a', 'A1', 1000, { presentaciones: [{ id: DOC, unidad: 'docena', equivalencia: 12, precio_usd_cent: null }, { id: 'x', unidad: 'rota', equivalencia: 1 }, null] })
+    expect(opcionesTienda(p).map((o) => [o.id, o.nombre, o.equivalencia, o.precio_usd_cent])).toEqual([[null, 'unidad', 1, 1000], [DOC, 'docena', 12, null]])
+  })
+
+  it('el mismo modelo por unidad y por docena son líneas distintas', () => {
+    const p = conDocena()
+    const [unidad, docena] = opcionesTienda(p)
+    let c = agregarLinea(carritoVacio(), p, 2, docena)
+    c = agregarLinea(c, p, 3, unidad)
+    c = agregarLinea(c, p, 1, docena)
+    expect(c.lineas.map((l) => [l.clave, l.cantidad, l.precioUsdCent])).toEqual([[`a|${DOC}`, 3, 10000], ['a', 3, 1000]])
+    expect(cambiarCantidad(c, `a|${DOC}`, 0).lineas.map((l) => l.clave)).toEqual(['a'])
+    // Pasa por el almacenamiento sin perder la presentación.
+    expect(normalizarCarrito(JSON.parse(JSON.stringify(c)))).toEqual(c)
+  })
+
+  it('resume con el precio vigente de la presentación y lo dice en el mensaje ("2 docenas")', () => {
+    const p = conDocena(10000)
+    const c = agregarLinea(carritoVacio(), p, 2, opcionesTienda(p)[1])
+    const r = resumirPedido({ carrito: c, vigentes: new Map([['a', conDocena(9000)]]), ajustes: AJ, moneda: 'usd' })
+    expect(r.lineas[0]).toMatchObject({ estado: 'ok', unidadCent: 9000, subtotalCent: 18000, cambio: true, unidad: 'docena', equivalencia: 12 })
+    expect(r.totalCent).toBe(18000)
+    expect(detallePedido({ resumen: r, pago: 'efectivo', entrega: { tipo: 'retiro' } })).toContain('A1 · Modelo A1: 2 docenas (24 u.) — US$ 180,00')
+  })
+
+  it('si la presentación dejó de venderse, la línea no se puede enviar', () => {
+    const p = conDocena()
+    const c = agregarLinea(carritoVacio(), p, 1, opcionesTienda(p)[1])
+    const r = resumirPedido({ carrito: c, vigentes: new Map([['a', prod('a', 'A1', 1000)]]), ajustes: AJ, moneda: 'usd' })
+    expect(r.lineas[0].estado).toBe('sin_presentacion')
+    expect(r.hayNoDisponibles).toBe(true)
+    expect(r.totalCent).toBeNull()
   })
 })

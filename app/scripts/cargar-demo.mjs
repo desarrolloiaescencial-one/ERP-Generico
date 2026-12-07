@@ -1,6 +1,7 @@
 // Carga DATOS DE DEMOSTRACIÓN en la base real (Supabase), para mostrar el sistema: equipo de prueba, catálogo con
 // imágenes ilustrativas, stock con historial, ventas (en las tres monedas, con descuento, anulada, transferencias),
-// comisiones pagadas y pendientes, y locales y horarios de la tienda.
+// comisiones pagadas y pendientes, unidades de medida (docena, media docena) con presentaciones, y locales y horarios
+// de la tienda.
 //
 // · Todo tiene ids fijos: correrlo de nuevo no duplica nada.
 // · Las ventas, descuentos, anulaciones y productos pasan por las MISMAS funciones que usa la app (con sus controles).
@@ -27,6 +28,7 @@ import { createClient } from '@supabase/supabase-js'
 import { prepararConfig } from './cargar-config-tienda.mjs'
 import { precioUnidad, subtotal } from '../src/features/ventas/calculos.js'
 import { calcularDescuento } from '../src/lib/descuentos.js'
+import { idDeterministico } from '../src/lib/id.js'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const FOTOS = join(AQUI, 'demo-fotos')
@@ -82,9 +84,33 @@ const PRODUCTOS = [
 }))
 const porCodigo = new Map(PRODUCTOS.map((p) => [p.codigo, p]))
 
+// Unidades de medida, con el MISMO id que les daría la app al crearlas (así un celular sin señal no crea otra "docena").
+const UNIDADES = [
+  { nombre: 'docena', equivalencia: 12 },
+  { nombre: 'media docena', equivalencia: 6 },
+].map((u) => ({ ...u, id: idDeterministico(`unidad:${u.nombre}`) }))
+const unidadPorNombre = new Map(UNIDADES.map((u) => [u.nombre, u]))
+
+// Presentaciones por producto: [unidad, precio propio en centavos de USD o null = calculado (equivalencia × unidad)].
+const PRESENTACIONES = {
+  'D-002': [['docena', 12000]],
+  'D-010': [['docena', null]],
+  'D-011': [['media docena', null], ['docena', 9000]],
+}
+const presentacionesDe = (p) => (PRESENTACIONES[p.codigo] ?? []).map(([nombre, precio], orden) => ({
+  id: uuidDe(`presentacion:${p.codigo}:${nombre}`), unidad_medida_id: unidadPorNombre.get(nombre).id, precio_usd_cent: precio, orden,
+}))
+// Precio de lista de una presentación (como lo calcula la app).
+const precioPresentacion = (p, nombre) => {
+  if (nombre === 'unidad') return p.precio
+  const fila = (PRESENTACIONES[p.codigo] ?? []).find(([n]) => n === nombre)
+  if (!fila) throw new Error(`${p.codigo} no se vende por ${nombre}`)
+  return fila[1] ?? unidadPorNombre.get(nombre).equivalencia * p.precio
+}
+
 const TC = { bs: 6.96, ars: 1450 }
 
-// Ventas: quién, hace cuántos días, moneda, pago, entrega, cliente e ítems [código, unidades].
+// Ventas: quién, hace cuántos días, moneda, pago, entrega, cliente e ítems [código, cantidad, unidad de medida (por defecto unidad)].
 // extra: descuento al vender (solo encargadas/administración), descuento después, anulación, comisión pagada, comprobante.
 const VENTAS = [
   { quien: 'alex', dias: 18, moneda: 'usd', pago: 'efectivo', entrega: 'tienda', cliente: 'María López', items: [['D-002', 6], ['D-011', 10]], comisionPagada: true },
@@ -97,7 +123,7 @@ const VENTAS = [
   { quien: 'alex', dias: 4, moneda: 'usd', pago: 'transferencia', entrega: 'envio', cliente: 'Valeria Castro', direccion: 'Calle Sucre 233', items: [['D-003', 5], ['D-009', 3]] },
   { quien: 'camila', dias: 2, moneda: 'ars', pago: 'efectivo', entrega: 'tienda', cliente: 'Natalia Gómez', items: [['D-002', 4], ['D-011', 6]] },
   { quien: 'alex', dias: 1, moneda: 'bs', pago: 'efectivo', entrega: 'personal', cliente: 'Daniela Suárez', items: [['D-006', 3], ['D-010', 2]] },
-  { quien: 'camila', dias: 0, moneda: 'usd', pago: 'efectivo', entrega: 'tienda', cliente: 'Paola Rivera', items: [['D-011', 12], ['D-003', 2]] },
+  { quien: 'camila', dias: 0, moneda: 'usd', pago: 'efectivo', entrega: 'tienda', cliente: 'Paola Rivera', items: [['D-011', 1, 'docena'], ['D-003', 2]] },
 ].map((v, i) => ({ ...v, id: uuidDe(`venta:${i + 1}`) }))
 
 // Movimientos de stock además de las ventas (para que el historial tenga de todo).
@@ -169,13 +195,15 @@ async function cargar(c, supabaseUrl) {
   await ajuste('tipo_cambio', { ...TC, ejemplo: false, actualizado_en: new Date().toISOString() })
   await ajuste('mostrar_precios_publico', true)
 
-  // 3) Catálogo (por la función de la app, como administración).
+  // 3) Unidades de medida y catálogo (por las funciones de la app, como administración).
+  for (const u of UNIDADES) await rpc(P.florencia.id, 'erp_guardar_unidad', { id: u.id, nombre: u.nombre, equivalencia: u.equivalencia, eliminado: false })
   for (const p of PRODUCTOS) {
     await rpc(P.florencia.id, 'erp_guardar_producto', {
       id: p.id, codigo: p.codigo, nombre: p.nombre, descripcion: p.descripcion, precio_usd_cent: p.precio, nuevo: p.nuevo, activo: true,
       categoria: { id: uuidDe(`categoria:${p.categoria}`), nombre: p.categoria, orden: CATEGORIAS.indexOf(p.categoria) },
       colores: [{ id: p.colorId, nombre: p.color, hex: p.hex, orden: 0 }],
       fotos: [{ id: p.fotoId, orden: 0, ruta: `${supabaseUrl}/storage/v1/object/public/${BUCKET}/${rutaFoto(p)}` }],
+      presentaciones: presentacionesDe(p),
     })
   }
 
@@ -195,10 +223,15 @@ async function cargar(c, supabaseUrl) {
     const numero = `NV-${vendedor.iniciales}-${String(numeros[v.quien]).padStart(4, '0')}`
     const creada_en = hace(v.dias)
     const tc = v.moneda === 'usd' ? 1 : TC[v.moneda]
-    const items = v.items.map(([codigo, unidades], i) => {
+    const items = v.items.map(([codigo, cantidad, nombreUnidad = 'unidad'], i) => {
       const p = porCodigo.get(codigo)
-      const precio = precioUnidad({ precioUsdCent: p.precio, moneda: v.moneda, tc: TC })
-      return { id: uuidDe(`item:${v.id}:${i}`), producto_id: p.id, color_id: p.colorId, codigo: p.codigo, nombre: p.nombre, color_nombre: p.color, cantidad: unidades, unidad: 'unidad', unidades, precio_cent: precio, subtotal_cent: subtotal(unidades, precio) }
+      const u = unidadPorNombre.get(nombreUnidad) ?? { id: '00000000-0000-4000-8000-000000000001', nombre: 'unidad', equivalencia: 1 }
+      const precio = precioUnidad({ precioUsdCent: precioPresentacion(p, nombreUnidad), moneda: v.moneda, tc: TC })
+      const unidades = cantidad * u.equivalencia
+      return {
+        id: uuidDe(`item:${v.id}:${i}`), producto_id: p.id, color_id: p.colorId, codigo: p.codigo, nombre: p.nombre, color_nombre: p.color,
+        cantidad, unidad_medida_id: u.id, unidad_nombre: u.nombre, equivalencia: u.equivalencia, unidades, precio_cent: precio, subtotal_cent: subtotal(cantidad, precio),
+      }
     })
     const suma = items.reduce((t, i) => t + i.subtotal_cent, 0)
     const descuento_cent = calcularDescuento(suma, v.descuento ?? null)
@@ -258,6 +291,8 @@ async function borrar(c) {
   if (nVentas) await q(`insert into erp_limpiezas (tipo, antes_de, cantidad, por) values ('ventas', now(), $1, $2)`, [nVentas, rows[0].id])
   const r = (await q(`select erp_eliminar_productos($1::jsonb) as r`, [JSON.stringify({ ids: PRODUCTOS.map((p) => p.id) })])).rows[0].r
   await q(`delete from erp_categorias c where c.id = any($1) and not exists (select 1 from erp_productos p where p.categoria_id = c.id)`, [CATEGORIAS.map((n) => uuidDe(`categoria:${n}`))])
+  // Unidades de demostración: se dan de baja si ningún producto (real) las usa.
+  await q(`update erp_unidades_medida u set eliminado = true where u.id = any($1) and not u.eliminado and not exists (select 1 from erp_producto_presentaciones pp where pp.unidad_medida_id = u.id)`, [UNIDADES.map((u) => u.id)])
   await q(`delete from tienda_config where clave = any($1)`, [Object.keys(TIENDA_DEMO)])
   const { rowCount: nEquipo } = await q(`update erp_perfiles set activo = false where usuario = any($1) and activo`, [EQUIPO_DEMO.map((u) => u.usuario)])
   await q(`select set_config('request.jwt.claim.sub', '', true)`)

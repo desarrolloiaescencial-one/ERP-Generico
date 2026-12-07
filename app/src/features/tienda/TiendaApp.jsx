@@ -48,7 +48,8 @@ function Marco({ children }) {
   const t = textosDe(config)
   const wa = enlaceWhatsApp(principal)
   const locales = validarLocales(config?.locales).valor
-  const cantidadModelos = useCarrito().lineas.length
+  // Modelos distintos: el mismo modelo por unidad y por docena cuenta una vez.
+  const cantidadModelos = new Set(useCarrito().lineas.map((l) => l.id)).size
   // Cada vez que algo llega al pedido, el ícono da un saltito (la clave reinicia la animación).
   const [bump, setBump] = useState(0)
   const alLlegar = useCallback(() => setBump((n) => n + 1), [])

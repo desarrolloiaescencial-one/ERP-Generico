@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { Badge, Button, CampoBusqueda, Chip, Dato, Encabezado, EmptyState, ErrorState, Skeleton } from '../../components/ui/index.js'
 import ExportarExcel from '../../components/ExportarExcel.jsx'
 import { useCategorias, useConfig, useProductos, useStockResumen } from '../../data/hooks.js'
-import { textoCantidad, textoUnidades } from '../../lib/unidades.js'
+import { textoCantidad, textoStock, textoUnidades, unidadesDelProducto } from '../../lib/unidades.js'
 import { etiquetaDe, nombreArchivo } from '../../lib/excel.js'
 import { puede } from '../../lib/permisos.js'
 import { useAuth } from '../auth/AuthContext.js'
@@ -121,7 +121,12 @@ export default function InventarioPage() {
                         {!p.activo && <Badge>Dado de baja</Badge>}
                       </span>
                     </span>
-                    <span className="text-right"><span className="block font-titulo text-xl font-semibold tabular-nums">{textoCantidad(total)}</span><span className="text-xs text-texto-suave">unidades</span></span>
+                    <span className="text-right">
+                      <span className="block font-titulo text-xl font-semibold tabular-nums">{textoCantidad(total)}</span>
+                      <span className="text-xs text-texto-suave">unidades</span>
+                      {/* Con presentaciones: el desglose ("2 cajas + 3 unidades"). */}
+                      {total > 0 && unidadesDelProducto(p).length > 1 && <span className="block max-w-36 text-xs tabular-nums text-texto-suave">{textoStock(total, unidadesDelProducto(p))}</span>}
+                    </span>
                   </button>
                 </li>
               ))}

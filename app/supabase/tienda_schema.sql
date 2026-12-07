@@ -15,6 +15,7 @@ do $$
 begin
   if to_regclass('public.erp_productos') is null
      or to_regclass('public.erp_config') is null
+     or to_regclass('public.erp_producto_presentaciones') is null
      or to_regprocedure('public.erp_es_rol(erp_rol_usuario[])') is null then
     raise exception 'Falta el esquema del sistema de nota (erp_*). Aplicá erp_schema.sql antes que tienda_schema.sql.';
   end if;
@@ -71,7 +72,18 @@ select
   case when coalesce((select valor = 'true'::jsonb from erp_config where clave = 'mostrar_precios_publico'), false)
        then p.precio_usd_cent end as precio_usd_cent,
   (select jsonb_agg(f.ruta order by f.orden, f.id) from erp_producto_fotos f
-    where f.producto_id = p.id and length(trim(f.ruta)) > 0) as fotos
+    where f.producto_id = p.id and length(trim(f.ruta)) > 0) as fotos,
+  -- Presentaciones extra (docena, caja…), además de la unidad suelta (precio_usd_cent).
+  -- Precio: el propio, o equivalencia × precio por unidad; solo si se muestran precios.
+  coalesce((select jsonb_agg(jsonb_build_object(
+                     'id', u.id,
+                     'unidad', u.nombre,
+                     'equivalencia', u.equivalencia,
+                     'precio_usd_cent', case when coalesce((select valor = 'true'::jsonb from erp_config where clave = 'mostrar_precios_publico'), false)
+                                             then coalesce(pp.precio_usd_cent, u.equivalencia * p.precio_usd_cent) end)
+                   order by pp.orden, u.equivalencia)
+              from erp_producto_presentaciones pp join erp_unidades_medida u on u.id = pp.unidad_medida_id
+             where pp.producto_id = p.id and not u.eliminado), '[]'::jsonb) as presentaciones
 from erp_productos p
 left join erp_categorias c on c.id = p.categoria_id
 where p.activo

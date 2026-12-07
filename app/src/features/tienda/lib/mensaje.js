@@ -1,20 +1,24 @@
 // Mensaje de pedido para WhatsApp. Nunca se recorta en silencio: si no entra en el enlace, se manda un mensaje breve
 // claramente identificado y la persona copia el detalle completo.
 import { formatear } from '../../../lib/moneda.js'
-import { textoCantidad } from '../../../lib/unidades.js'
+import { textoCantidad, textoConUnidad } from '../../../lib/unidades.js'
 import { enlaceWhatsApp } from './whatsapp.js'
 import { MARCA } from '../../../lib/marca.js'
 
 export const LIMITE_ENLACE = 1800
 
-const unidad = (c) => `${textoCantidad(c)} ${c === 1 ? 'unidad' : 'unidades'}`
+// "3 unidades" · "2 docenas (24 u.)"
+const cantidadTexto = (l) => {
+  const u = { nombre: l.unidad || 'unidad', equivalencia: l.equivalencia || 1 }
+  return u.equivalencia > 1 ? `${textoConUnidad(l.cantidad, u)} (${textoCantidad(l.cantidad * u.equivalencia)} u.)` : textoConUnidad(l.cantidad, u)
+}
 
 export function detallePedido({ resumen, vendedor, pago, entrega, negocio = MARCA.nombre }) {
   const L = [`Hola${vendedor?.nombre ? ` ${vendedor.nombre}` : ''}, quiero hacer este pedido en ${negocio}:`, '']
   for (const l of resumen.lineas) {
-    if (l.estado === 'no_disponible') continue
+    if (l.estado === 'no_disponible' || l.estado === 'sin_presentacion') continue
     const precio = l.subtotalCent !== null ? `— ${formatear(l.subtotalCent, resumen.moneda)}` : '— precio a confirmar'
-    L.push(`• ${l.codigo} · ${l.nombre}: ${unidad(l.cantidad)} ${precio}`)
+    L.push(`• ${l.codigo} · ${l.nombre}: ${cantidadTexto(l)} ${precio}`)
   }
   L.push('')
   L.push(resumen.totalCent !== null ? `Total estimado: ${formatear(resumen.totalCent, resumen.moneda)}` : 'Total: a confirmar')

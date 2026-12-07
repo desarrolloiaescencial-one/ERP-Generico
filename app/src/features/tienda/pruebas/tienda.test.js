@@ -137,7 +137,7 @@ describe('pedirTodo', () => {
     expect(llamadas).toContainEqual(['order', 'codigo'])
     expect(llamadas).toContainEqual(['limit', 1000])
     // Solo las columnas de la lista blanca: nunca stock ni costos.
-    expect(llamadas.find(([k]) => k === 'select')[1]).toBe('id,codigo,nombre,categoria_id,categoria,descripcion,nuevo,precio_usd_cent,fotos')
+    expect(llamadas.find(([k]) => k === 'select')[1]).toBe('id,codigo,nombre,categoria_id,categoria,descripcion,nuevo,precio_usd_cent,fotos,presentaciones')
   })
 })
 

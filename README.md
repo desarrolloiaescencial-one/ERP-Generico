@@ -1,6 +1,6 @@
 # sistema-erp
 
-ERP offline-first (PWA) para venta por unidad: notas de venta A5, catálogo de productos, stock, comisiones, usuarios por rol y tienda pública con pedidos por WhatsApp.
+ERP offline-first (PWA) para venta por unidad y por presentación (docena, caja… con unidades de medida configurables; el stock se lleva en unidades): notas de venta A5, catálogo de productos, stock, comisiones, usuarios por rol y tienda pública con pedidos por WhatsApp.
 
 - `app/`: React 19 + Vite + Tailwind v4 + Dexie + Supabase
 - Tienda pública en `/`, sistema interno (PWA instalable) en `/admin`

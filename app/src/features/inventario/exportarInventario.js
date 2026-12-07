@@ -1,5 +1,5 @@
 // Excel de inventario: stock por producto (con estado coloreado), en unidades. El color es informativo.
-import { textoUnidades } from '../../lib/unidades.js'
+import { textoStock, textoUnidades, unidadesDelProducto } from '../../lib/unidades.js'
 import { contiene } from '../../lib/excel.js'
 import { estadoStock } from '../../lib/stock.js'
 import { MARCA } from '../../lib/marca.js'
@@ -15,7 +15,8 @@ export function libroInventario({ productos, stock, categorias, umbral, filtros 
     .map((p) => {
       const unidades = stock[p.id] ?? 0
       const clave = estadoStock(unidades, umbral).clave
-      return { codigo: p.codigo, producto: p.nombre, categoria: nombreCat.get(p.categoria_id) ?? '', color: p.colores[0]?.nombre ?? '', unidades, estado: ESTADO[clave], clave }
+      const desglose = unidadesDelProducto(p).length > 1 && unidades > 0 ? textoStock(unidades, unidadesDelProducto(p)) : ''
+      return { codigo: p.codigo, producto: p.nombre, categoria: nombreCat.get(p.categoria_id) ?? '', color: p.colores[0]?.nombre ?? '', unidades, desglose, estado: ESTADO[clave], clave }
     })
     .filter((f) => !filtros.estado || f.clave === filtros.estado)
 
@@ -31,6 +32,7 @@ export function libroInventario({ productos, stock, categorias, umbral, filtros 
           { titulo: 'Categoría', clave: 'categoria', ancho: 18 },
           { titulo: 'Color', clave: 'color', ancho: 16 },
           { titulo: 'Unidades', clave: 'unidades', tipo: 'entero', ancho: 10 },
+          { titulo: 'En presentaciones', clave: 'desglose', ancho: 26 },
           { titulo: 'Estado', clave: 'estado', ancho: 12, tono: (f) => TONO[f.estado] },
         ],
         filas,

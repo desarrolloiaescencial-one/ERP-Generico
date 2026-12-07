@@ -4,10 +4,10 @@ import { estadoStock } from '../../lib/stock.js'
 const TONO = { agotado: 'text-error', bajo: 'text-alerta', ok: 'text-exito' }
 
 // Color del producto (uno, opcional, informativo) y su stock (del PRODUCTO, en unidades).
-// stock: unidades del producto, o null para no mostrarlo (vista pública).
-export default function ColorStock({ colores, stock = null, umbral = 24, className }) {
+// stock: unidades del producto, o null para no mostrarlo (vista pública). unidades: sus unidades de medida (para el desglose).
+export default function ColorStock({ colores, stock = null, umbral = 24, unidades = [], className }) {
   const color = colores[0]
-  const est = stock === null ? null : estadoStock(stock, umbral)
+  const est = stock === null ? null : estadoStock(stock, umbral, unidades)
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
       <span className="flex min-h-11 items-center gap-2.5 rounded-control border border-borde bg-superficie-2/60 py-1.5 pl-2 pr-3.5">

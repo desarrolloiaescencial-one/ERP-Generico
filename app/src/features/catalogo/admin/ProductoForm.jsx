@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { Plus, Power, RotateCcw, Tag, Trash2 } from 'lucide-react'
 import { Button, CAMPO, Input, Modal, Select, TARJETA, useToast } from '../../../components/ui/index.js'
+import { useUnidades } from '../../../data/hooks.js'
 import { categorias, esquemaProducto, productos, stock } from '../../../data/repos/index.js'
 import { cn } from '../../../lib/cn.js'
-import { leerUnidades } from '../../../lib/unidades.js'
+import { aUnidades, leerCantidad, plural, textoConUnidad, UNIDAD_BASE, UNIDAD_BASE_ID } from '../../../lib/unidades.js'
 import { aCentavos } from '../../../lib/moneda.js'
 import { puede } from '../../../lib/permisos.js'
 import { useAuth } from '../../auth/AuthContext.js'
 import ColorEditor from './ColorEditor.jsx'
 import { ConfirmarEliminarProducto } from './EliminarProducto.jsx'
 import FotosEditor from './FotosEditor.jsx'
+import PresentacionesEditor from './PresentacionesEditor.jsx'
+import { leerPrecioPropio } from './presentaciones.js'
 
 const aTexto = (cent) => (cent / 100).toFixed(2).replace('.', ',')
 
@@ -62,8 +65,22 @@ export default function ProductoForm({ producto, listaCategorias, onListo, enMod
     fotos: (producto?.fotos ?? []).map((x) => ({ key: x.id, ruta: x.ruta, blob: x.blob })),
     // Un solo color (opcional). El stock es del producto: el inicial se pide solo al crearlo.
     color: producto?.colores?.[0] ? { id: producto.colores[0].id, nombre: producto.colores[0].nombre, hex: producto.colores[0].hex } : null,
+    // Presentaciones extra (docena, caja…): precio calculado (null) o propio.
+    presentaciones: (producto?.presentaciones ?? []).map((x) => ({
+      key: x.id,
+      unidad_medida_id: x.unidad_medida_id,
+      modo: x.precio_usd_cent == null ? 'calculado' : 'propio',
+      precio: x.precio_usd_cent == null ? '' : aTexto(x.precio_usd_cent),
+    })),
     stock_inicial: '',
+    stock_inicial_unidad: UNIDAD_BASE_ID,
   }))
+  const uni = useUnidades()
+  const listaUnidades = uni.datos ?? [UNIDAD_BASE]
+  const unidadPorId = new Map(listaUnidades.map((u) => [u.id, u]))
+  // En qué se puede cargar el stock inicial: por unidad o en una de las presentaciones elegidas.
+  const unidadesStock = [UNIDAD_BASE, ...f.presentaciones.map((x) => unidadPorId.get(x.unidad_medida_id)).filter(Boolean)]
+  const unidadInicial = unidadesStock.find((u) => u.id === f.stock_inicial_unidad) ?? UNIDAD_BASE
   const [cats, setCats] = useState(listaCategorias)
   const [errores, setErrores] = useState({})
   const [errorGeneral, setErrorGeneral] = useState('')
@@ -104,17 +121,27 @@ export default function ProductoForm({ producto, listaCategorias, onListo, enMod
       nuevo: f.nuevo,
       fotos: f.fotos.map(({ ruta, blob }) => ({ ruta, blob })),
       colores: f.color ? [{ id: f.color.id, nombre: f.color.nombre, hex: f.color.hex }] : [],
+      presentaciones: [],
     }
     const nuevosErrores = {}
     if (precio.error) nuevosErrores.precio = precio.error
+    for (const x of f.presentaciones) {
+      if (x.modo === 'calculado') {
+        datos.presentaciones.push({ unidad_medida_id: x.unidad_medida_id, precio_usd_cent: null })
+        continue
+      }
+      const r = leerPrecioPropio(x.precio)
+      if (r.error) nuevosErrores[x.key] = r.error
+      else datos.presentaciones.push({ unidad_medida_id: x.unidad_medida_id, precio_usd_cent: r.cent })
+    }
     const parsed = esquemaProducto.safeParse(datos)
     if (!parsed.success) for (const i of parsed.error.issues) nuevosErrores[i.path[0] === 'precio_usd_cent' ? 'precio' : i.path[0]] ??= i.message
-    // Stock inicial (solo al crear): en unidades enteras; vacío = sin stock.
+    // Stock inicial (solo al crear): cantidad entera en la unidad elegida, se guarda en unidades; vacío = sin stock.
     let inicial = 0
     if (esNuevo && f.stock_inicial.trim() !== '') {
-      const leida = leerUnidades(f.stock_inicial, { permitirCero: true })
+      const leida = leerCantidad(f.stock_inicial, unidadInicial, { permitirCero: true })
       if (leida.error) nuevosErrores.stock_inicial = leida.error
-      else inicial = leida.unidades
+      else inicial = aUnidades(leida.cantidad, unidadInicial.equivalencia)
     }
     setErrores(nuevosErrores)
     if (Object.keys(nuevosErrores).length) {
@@ -126,7 +153,10 @@ export default function ProductoForm({ producto, listaCategorias, onListo, enMod
     setGuardando(true)
     try {
       const guardado = esNuevo ? await productos.crear(datos) : await productos.actualizar(producto.id, datos)
-      if (inicial > 0) await stock.registrarMovimiento({ producto_id: guardado.id, color_id: datos.colores[0]?.id ?? null, tipo: 'entrada', delta: inicial, motivo: 'Stock inicial', usuario_id: usuario.id })
+      if (inicial > 0) {
+        const motivo = unidadInicial.equivalencia > 1 ? `Stock inicial (${textoConUnidad(Number(f.stock_inicial), unidadInicial)})` : 'Stock inicial'
+        await stock.registrarMovimiento({ producto_id: guardado.id, color_id: datos.colores[0]?.id ?? null, tipo: 'entrada', delta: inicial, motivo, usuario_id: usuario.id })
+      }
       avisar(esNuevo ? 'Producto creado' : 'Cambios guardados', 'exito')
       onListo()
     } catch (err) {
@@ -191,13 +221,33 @@ export default function ProductoForm({ producto, listaCategorias, onListo, enMod
             </div>
           </Seccion>
 
+          <Seccion titulo="Cómo se vende" descripcion="Siempre por unidad. Si también se vende por docena, caja u otra presentación, agregala: el precio puede ser calculado (cuánto trae × precio por unidad) o uno propio, por ejemplo más barato por mayor.">
+            <PresentacionesEditor
+              filas={f.presentaciones}
+              onChange={(filas) => {
+                setF((x) => ({ ...x, presentaciones: filas }))
+                // Al tocar las presentaciones se limpian sus errores (se vuelven a revisar al guardar).
+                setErrores(({ presentaciones: _p, ...resto }) => Object.fromEntries(Object.entries(resto).filter(([k]) => !f.presentaciones.some((r) => r.key === k))))
+              }}
+              unidades={listaUnidades}
+              precioUnidadCent={parsearPrecio(f.precio).cent ?? null}
+              errores={errores}
+            />
+            {errores.presentaciones && <p role="alert" className="text-sm text-error">{errores.presentaciones}</p>}
+          </Seccion>
+
           <Seccion titulo="Color" descripcion="Un solo color, opcional. Es informativo: el stock es del producto.">
             <ColorEditor color={f.color} onChange={set('color')} error={errores.colores} />
           </Seccion>
 
-          <Seccion titulo="Stock" descripcion={esNuevo ? 'Stock inicial del producto, en unidades (opcional).' : 'El stock se mueve desde Inventario (queda el historial).'}>
+          <Seccion titulo="Stock" descripcion={esNuevo ? 'Stock inicial del producto (opcional). Se guarda en unidades: 2 docenas son 24 unidades.' : 'El stock se mueve desde Inventario (queda el historial).'}>
             {esNuevo && (
-              <Input etiqueta="Stock inicial (unidades)" inputMode="numeric" value={f.stock_inicial} onChange={(e) => set('stock_inicial')(e.target.value.replace(/\D/g, ''))} error={errores.stock_inicial} placeholder="Ej. 24" />
+              <div className="flex flex-wrap items-start gap-2">
+                <Input etiqueta={`Stock inicial (${plural(unidadInicial.nombre)})`} className="w-40" inputMode="numeric" value={f.stock_inicial} onChange={(e) => set('stock_inicial')(e.target.value.replace(/\D/g, ''))} error={errores.stock_inicial} placeholder="Ej. 24" />
+                {unidadesStock.length > 1 && (
+                  <Select etiqueta="Cargar en" className="min-w-40" opciones={unidadesStock.map((u) => ({ valor: u.id, etiqueta: u.equivalencia > 1 ? `${plural(u.nombre)} (${u.equivalencia} u.)` : 'unidades' }))} valor={unidadInicial.id} onChange={set('stock_inicial_unidad')} />
+                )}
+              </div>
             )}
           </Seccion>
         </div>

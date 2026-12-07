@@ -1,11 +1,12 @@
 import { useEffect, useReducer, useState } from 'react'
 import { nuevoId } from '../../lib/id.js'
-import { agregarLinea, normalizarCantidad } from './calculos.js'
+import { agregarLinea, normalizarCantidad, unidadDeLinea } from './calculos.js'
 
 // descuento: null o { modo: 'porcentaje' | 'monto', valor } (% o centavos en la moneda de la venta).
 const VACIO = { moneda: 'usd', lineas: [], cliente_nombre: '', cliente_telefono: '', cliente_email: '', cliente_direccion: '', metodo_pago: 'efectivo', metodo_entrega: null, retira_nombre: '', descuento: null }
 
-// Líneas: { key, productoId, colorId (informativo), cantidad (unidades), manualCent }. Una línea por producto. Solo ids: nombres y fotos se leen del catálogo.
+// Líneas: { key, productoId, colorId (informativo), unidadId (presentación: unidad, docena…), cantidad (de esa presentación), manualCent }.
+// Una línea por producto y presentación. Solo ids: nombres, fotos y precios se leen del catálogo.
 function reductor(estado, accion) {
   switch (accion.tipo) {
     case 'moneda':
@@ -20,6 +21,18 @@ function reductor(estado, accion) {
       return { ...estado, lineas: agregarLinea(estado.lineas, { key: nuevoId(), manualCent: null, ...accion.linea }) }
     case 'cantidad':
       return { ...estado, lineas: estado.lineas.map((l) => (l.key === accion.key ? { ...l, cantidad: normalizarCantidad(accion.cantidad) } : l)) }
+    case 'unidad': {
+      // Otra presentación: vuelve al precio de lista (un precio manual era de la otra). Si ya hay una línea del producto
+      // en esa presentación, se juntan.
+      const linea = estado.lineas.find((l) => l.key === accion.key)
+      if (!linea || unidadDeLinea(linea) === accion.unidadId) return estado
+      const otra = estado.lineas.find((l) => l.key !== linea.key && l.productoId === linea.productoId && unidadDeLinea(l) === accion.unidadId)
+      if (!otra) return { ...estado, lineas: estado.lineas.map((l) => (l.key === linea.key ? { ...l, unidadId: accion.unidadId, manualCent: null } : l)) }
+      return {
+        ...estado,
+        lineas: estado.lineas.filter((l) => l.key !== linea.key).map((l) => (l.key === otra.key ? { ...l, cantidad: normalizarCantidad(l.cantidad + linea.cantidad) } : l)),
+      }
+    }
     case 'precio_manual':
       return { ...estado, lineas: estado.lineas.map((l) => (l.key === accion.key ? { ...l, manualCent: accion.cent } : l)) }
     case 'quitar': {

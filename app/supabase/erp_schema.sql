@@ -152,6 +152,34 @@ begin
   end if;
 end $$;
 
+-- Unidades de medida (2026-12-07; el resto del cambio está en "CAMBIOS POSTERIORES"). Van acá porque la vista
+-- erp_catalogo_publico (bloque 2) las lee. El stock y las ventas se cuentan SIEMPRE en la unidad base ("unidad",
+-- equivalencia 1, enteros); las demás valen N unidades (docena = 12, caja = 24): vender 2 docenas descuenta 24.
+-- La unidad base no se edita ni se borra. Borrar = `eliminado` (los dispositivos se enteran).
+create table if not exists erp_unidades_medida (
+  id uuid primary key,
+  nombre text not null check (length(trim(nombre)) > 0),
+  equivalencia integer not null check (equivalencia >= 1),
+  eliminado boolean not null default false,
+  updated_at timestamptz not null default clock_timestamp()
+);
+create unique index if not exists erp_unidades_medida_nombre_uq on erp_unidades_medida (lower(nombre)) where not eliminado;
+insert into erp_unidades_medida (id, nombre, equivalencia) values ('00000000-0000-4000-8000-000000000001', 'unidad', 1)
+on conflict (id) do update set nombre = 'unidad', equivalencia = 1, eliminado = false;
+
+-- Presentaciones EXTRA de un producto (docena, caja…). La unidad suelta siempre se vende, al precio del producto
+-- (precio_usd_cent): no se guarda acá. precio_usd_cent de la presentación: null = calculado (equivalencia × precio por
+-- unidad del producto; si cambia el precio por unidad, cambia solo); un número = precio propio de la presentación, fijo.
+create table if not exists erp_producto_presentaciones (
+  id uuid primary key,
+  producto_id uuid not null references erp_productos (id) on delete cascade,
+  unidad_medida_id uuid not null references erp_unidades_medida (id),
+  precio_usd_cent integer check (precio_usd_cent >= 0),
+  orden integer not null default 0,
+  updated_at timestamptz not null default clock_timestamp(),
+  unique (producto_id, unidad_medida_id)
+);
+
 -- Un color nunca se borra de verdad (el stock y las ventas apuntan a él): se marca `eliminado`.
 create table if not exists erp_producto_colores (
   id uuid primary key,
@@ -671,7 +699,16 @@ select
        then p.precio_usd_cent end as precio_usd_cent,
   coalesce((select jsonb_agg(jsonb_build_object('nombre', pc.nombre, 'hex', pc.hex) order by pc.orden)
               from erp_producto_colores pc where pc.producto_id = p.id and not pc.eliminado), '[]'::jsonb) as colores,
-  coalesce((select jsonb_agg(f.ruta order by f.orden) from erp_producto_fotos f where f.producto_id = p.id), '[]'::jsonb) as fotos
+  coalesce((select jsonb_agg(f.ruta order by f.orden) from erp_producto_fotos f where f.producto_id = p.id), '[]'::jsonb) as fotos,
+  -- Presentaciones extra (la unidad suelta es precio_usd_cent). Precio calculado = equivalencia × precio por unidad.
+  coalesce((select jsonb_agg(jsonb_build_object(
+                     'unidad', u.nombre,
+                     'equivalencia', u.equivalencia,
+                     'precio_usd_cent', case when coalesce((select valor = 'true'::jsonb from erp_config where clave = 'mostrar_precios_publico'), false)
+                                             then coalesce(pp.precio_usd_cent, u.equivalencia * p.precio_usd_cent) end)
+                   order by pp.orden, u.equivalencia)
+              from erp_producto_presentaciones pp join erp_unidades_medida u on u.id = pp.unidad_medida_id
+             where pp.producto_id = p.id and not u.eliminado), '[]'::jsonb) as presentaciones
 from erp_productos p
 left join erp_categorias c on c.id = p.categoria_id
 where p.activo;
@@ -1398,3 +1435,258 @@ begin
   end if;
 end $$;
 delete from erp_config where clave = 'unidades_por_docena';
+
+-- ── 2026-12-07 · Unidades de medida y presentaciones (docena, caja…) por producto ──
+-- Las tablas erp_unidades_medida y erp_producto_presentaciones están en el bloque 1 (la vista pública las lee).
+-- Cada producto se vende siempre por unidad (su precio_usd_cent) y, además, en las presentaciones que tenga, cada una con
+-- precio calculado (equivalencia × precio por unidad) o propio. El stock sigue siendo uno solo, en unidades: vender
+-- 2 docenas descuenta 24. Las cantidades son enteras (2 docenas, nunca 1,5).
+-- Cada ítem guarda una copia de la presentación (unidad_nombre, equivalencia): la nota no cambia si después se edita la unidad.
+-- `unidad` (docena/unidad) es del modelo anterior: queda en 'unidad' y ya no se usa.
+alter table erp_venta_items add column if not exists unidad_medida_id uuid references erp_unidades_medida (id) on delete set null;
+alter table erp_venta_items add column if not exists unidad_nombre text not null default 'unidad';
+alter table erp_venta_items add column if not exists equivalencia integer not null default 1;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'erp_venta_items_presentacion_coherente') then
+    alter table erp_venta_items add constraint erp_venta_items_presentacion_coherente
+      check (equivalencia >= 1 and unidades = cantidad * equivalencia);
+  end if;
+end $$;
+
+create index if not exists idx_erp_presentaciones_producto on erp_producto_presentaciones (producto_id);
+create index if not exists idx_erp_presentaciones_unidad on erp_producto_presentaciones (unidad_medida_id);
+create index if not exists idx_erp_unidades_updated on erp_unidades_medida (updated_at);
+
+drop trigger if exists trg_erp_unidades_upd on erp_unidades_medida;
+create trigger trg_erp_unidades_upd before update on erp_unidades_medida for each row execute function erp_tocar_updated_at();
+drop trigger if exists trg_erp_presentaciones_upd on erp_producto_presentaciones;
+create trigger trg_erp_presentaciones_upd before update on erp_producto_presentaciones for each row execute function erp_tocar_updated_at();
+-- Cambiar las presentaciones "toca" al producto (descarga incremental), igual que colores y fotos.
+drop trigger if exists trg_erp_presentaciones_toca on erp_producto_presentaciones;
+create trigger trg_erp_presentaciones_toca after insert or update or delete on erp_producto_presentaciones for each row execute function erp_tocar_producto();
+-- Cambiar una unidad (nombre o equivalencia) "toca" a los productos que la usan: así bajan con el precio calculado nuevo.
+create or replace function erp_tocar_productos_de_unidad() returns trigger language plpgsql as $$
+begin
+  update erp_productos set updated_at = clock_timestamp()
+   where id in (select producto_id from erp_producto_presentaciones where unidad_medida_id = new.id);
+  return new;
+end $$;
+drop trigger if exists trg_erp_unidades_toca on erp_unidades_medida;
+create trigger trg_erp_unidades_toca after update on erp_unidades_medida for each row execute function erp_tocar_productos_de_unidad();
+
+-- Crear, editar o eliminar una unidad de medida (administración y encargada de depósito). Idempotente.
+-- p = { id, nombre, equivalencia, eliminado }. La unidad base no se toca. No se elimina si algún producto la usa.
+create or replace function erp_guardar_unidad(p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid := (p ->> 'id')::uuid;
+  v_nombre text := lower(trim(coalesce(p ->> 'nombre', '')));
+  v_eliminado boolean := coalesce((p ->> 'eliminado')::boolean, false);
+begin
+  if not erp_es_rol('admin', 'enc_deposito') then
+    raise exception 'Tu rol no puede modificar las unidades de medida' using errcode = '42501';
+  end if;
+  if v_id = '00000000-0000-4000-8000-000000000001' then
+    raise exception 'La unidad base no se puede modificar' using errcode = '22023';
+  end if;
+  if v_nombre = '' then
+    raise exception 'La unidad de medida necesita nombre' using errcode = '22023';
+  end if;
+  if coalesce((p ->> 'equivalencia')::int, 0) < 2 then
+    raise exception 'Una unidad de medida equivale a 2 unidades o más' using errcode = '22023';
+  end if;
+  if v_eliminado and exists (select 1 from erp_producto_presentaciones where unidad_medida_id = v_id) then
+    raise exception 'Hay productos que usan esta unidad: quitala de sus presentaciones antes de eliminarla' using errcode = '23503';
+  end if;
+  if not v_eliminado and exists (select 1 from erp_unidades_medida where lower(nombre) = v_nombre and not eliminado and id <> v_id) then
+    raise exception 'Ya existe una unidad de medida llamada “%”', v_nombre using errcode = '23505';
+  end if;
+
+  insert into erp_unidades_medida (id, nombre, equivalencia, eliminado)
+  values (v_id, v_nombre, (p ->> 'equivalencia')::int, v_eliminado)
+  on conflict (id) do update set nombre = excluded.nombre, equivalencia = excluded.equivalencia, eliminado = excluded.eliminado;
+  return v_id;
+end $$;
+
+-- erp_guardar_producto con presentaciones (misma firma). p suma, opcional:
+--   presentaciones: [ { id, unidad_medida_id, precio_usd_cent (null = calculado), orden } ]
+-- Sin la clave `presentaciones` (equipo con la versión anterior) las del producto quedan como están. Con ella se reemplazan.
+-- Una unidad que no existe todavía en el servidor (se creó en un celular sin señal y aún no llegó) rechaza el envío: se
+-- reintenta y pasa cuando llega la unidad. Una unidad eliminada se cambia por la vigente del mismo nombre, o se descarta.
+create or replace function erp_guardar_producto(p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid := (p ->> 'id')::uuid;
+  v_cat uuid;
+  v_color jsonb;
+  v_foto jsonb;
+  v_pres jsonb;
+  v_unidad uuid;
+begin
+  if not erp_es_rol('admin', 'enc_deposito') then
+    raise exception 'Tu rol no puede modificar el catálogo' using errcode = '42501';
+  end if;
+  -- Un producto eliminado no revive porque un dispositivo sin señal mande una edición vieja.
+  if exists (select 1 from erp_limpiezas where tipo = 'productos' and v_id = any (ids)) then
+    return v_id;
+  end if;
+  -- Un producto tiene un solo color (o ninguno); el stock es del producto.
+  if jsonb_array_length(coalesce(p -> 'colores', '[]'::jsonb)) > 1 then
+    raise exception 'Un producto tiene un solo color' using errcode = '22023';
+  end if;
+  if exists (select 1 from jsonb_array_elements(coalesce(p -> 'presentaciones', '[]'::jsonb)) x
+              where not exists (select 1 from erp_unidades_medida u where u.id = (x ->> 'unidad_medida_id')::uuid)) then
+    raise exception 'Una unidad de medida del producto todavía no llegó al servidor' using errcode = '23503';
+  end if;
+
+  if p -> 'categoria' is not null and p -> 'categoria' <> 'null'::jsonb then
+    insert into erp_categorias (id, nombre, orden)
+    values ((p -> 'categoria' ->> 'id')::uuid, p -> 'categoria' ->> 'nombre', coalesce((p -> 'categoria' ->> 'orden')::int, 0))
+    on conflict (id) do update set nombre = excluded.nombre, orden = excluded.orden
+    returning id into v_cat;
+  end if;
+
+  insert into erp_productos (id, codigo, nombre, categoria_id, descripcion, precio_usd_cent, nuevo, activo)
+  values (v_id, p ->> 'codigo', p ->> 'nombre', v_cat, coalesce(p ->> 'descripcion', ''), (p ->> 'precio_usd_cent')::int,
+          coalesce((p ->> 'nuevo')::boolean, false), coalesce((p ->> 'activo')::boolean, true))
+  on conflict (id) do update set codigo = excluded.codigo, nombre = excluded.nombre, categoria_id = excluded.categoria_id,
+    descripcion = excluded.descripcion, precio_usd_cent = excluded.precio_usd_cent, nuevo = excluded.nuevo, activo = excluded.activo;
+
+  update erp_producto_colores set eliminado = true
+   where producto_id = v_id
+     and id not in (select (c ->> 'id')::uuid from jsonb_array_elements(coalesce(p -> 'colores', '[]'::jsonb)) c);
+  for v_color in select * from jsonb_array_elements(coalesce(p -> 'colores', '[]'::jsonb)) loop
+    insert into erp_producto_colores (id, producto_id, nombre, hex, orden, eliminado)
+    values ((v_color ->> 'id')::uuid, v_id, v_color ->> 'nombre', coalesce(v_color ->> 'hex', '#cccccc'), coalesce((v_color ->> 'orden')::int, 0), false)
+    on conflict (id) do update set nombre = excluded.nombre, hex = excluded.hex, orden = excluded.orden, eliminado = false;
+  end loop;
+
+  delete from erp_producto_fotos where producto_id = v_id;
+  for v_foto in select * from jsonb_array_elements(coalesce(p -> 'fotos', '[]'::jsonb)) loop
+    insert into erp_producto_fotos (id, producto_id, orden, ruta)
+    values ((v_foto ->> 'id')::uuid, v_id, coalesce((v_foto ->> 'orden')::int, 0), v_foto ->> 'ruta');
+  end loop;
+
+  if p ? 'presentaciones' then
+    delete from erp_producto_presentaciones where producto_id = v_id;
+    for v_pres in select * from jsonb_array_elements(coalesce(p -> 'presentaciones', '[]'::jsonb)) loop
+      select case when not u.eliminado then u.id
+                  else (select o.id from erp_unidades_medida o where lower(o.nombre) = lower(u.nombre) and not o.eliminado) end
+        into v_unidad
+        from erp_unidades_medida u where u.id = (v_pres ->> 'unidad_medida_id')::uuid;
+      -- La unidad suelta no es una presentación extra (su precio es el del producto).
+      continue when v_unidad is null or v_unidad = '00000000-0000-4000-8000-000000000001';
+      insert into erp_producto_presentaciones (id, producto_id, unidad_medida_id, precio_usd_cent, orden)
+      values ((v_pres ->> 'id')::uuid, v_id, v_unidad, nullif(v_pres ->> 'precio_usd_cent', '')::int, coalesce((v_pres ->> 'orden')::int, 0))
+      -- Dos presentaciones que terminan en la misma unidad (por un reemplazo): queda la primera.
+      on conflict do nothing;
+    end loop;
+  end if;
+  return v_id;
+end $$;
+
+-- erp_registrar_venta con presentaciones (misma firma). Cada ítem suma, opcionales: unidad_medida_id, unidad_nombre y
+-- equivalencia (sin ellos: por unidad, como manda un equipo con la versión anterior). `precio_cent` es el precio de UNA
+-- presentación en la moneda de la venta; exige cantidades enteras y unidades = cantidad × equivalencia.
+create or replace function erp_registrar_venta(p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid := (p ->> 'id')::uuid;
+  v_vendedor uuid := (p ->> 'vendedor_id')::uuid;
+  v_descuento bigint := coalesce((p ->> 'descuento_cent')::bigint, 0);
+  v_descuento_modo text := nullif(p ->> 'descuento_modo', '');
+  v_descuento_porcentaje numeric := nullif(p ->> 'descuento_porcentaje', '')::numeric;
+  v_calculado bigint;
+  v_item jsonb;
+  v_mov jsonb;
+begin
+  if auth.uid() is null then
+    raise exception 'No autenticado' using errcode = '28000';
+  end if;
+  if not erp_es_rol('admin', 'vendedor', 'enc_tienda', 'enc_ventas') then
+    raise exception 'Tu rol no puede registrar ventas' using errcode = '42501';
+  end if;
+  if v_vendedor <> auth.uid() and not erp_es_rol('admin') then
+    raise exception 'La venta debe quedar a nombre de quien la registra' using errcode = '42501';
+  end if;
+  if (v_descuento > 0 or v_descuento_modo is not null or v_descuento_porcentaje is not null) and not erp_es_rol('admin', 'enc_tienda', 'enc_ventas') then
+    raise exception 'Solo la administración o las encargadas de tienda y de ventas pueden aplicar descuentos' using errcode = '42501';
+  end if;
+  if exists (select 1 from erp_ventas where id = v_id) then
+    return v_id;
+  end if;
+  if coalesce(jsonb_array_length(p -> 'items'), 0) = 0 then
+    raise exception 'La venta no tiene productos' using errcode = '22023';
+  end if;
+
+  select coalesce(sum(round((i ->> 'cantidad')::numeric * (i ->> 'precio_cent')::bigint)), 0)
+    into v_calculado from jsonb_array_elements(p -> 'items') i;
+  if v_descuento < 0 or v_descuento > v_calculado then
+    raise exception 'El descuento (%) no puede ser mayor que la suma de los productos (%)', v_descuento, v_calculado using errcode = '22023';
+  end if;
+  if v_descuento_modo = 'porcentaje' and v_descuento <> round(v_calculado * v_descuento_porcentaje / 100) then
+    raise exception 'El descuento (%) no coincide con el % por ciento de %', v_descuento, v_descuento_porcentaje, v_calculado using errcode = '22023';
+  end if;
+  if v_calculado - v_descuento <> (p ->> 'total_cent')::bigint then
+    raise exception 'El total (%) no coincide con la suma de los productos (%) menos el descuento (%)', p ->> 'total_cent', v_calculado, v_descuento using errcode = '22023';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p -> 'items') i
+             where (i ->> 'cantidad')::numeric <> trunc((i ->> 'cantidad')::numeric)
+                or coalesce((i ->> 'equivalencia')::numeric, 1) < 1
+                or coalesce((i ->> 'equivalencia')::numeric, 1) <> trunc(coalesce((i ->> 'equivalencia')::numeric, 1))
+                or (i ->> 'unidades')::numeric is distinct from (i ->> 'cantidad')::numeric * coalesce((i ->> 'equivalencia')::numeric, 1)) then
+    raise exception 'Cada producto se vende en cantidades enteras de su presentación' using errcode = '22023';
+  end if;
+
+  insert into erp_ventas (id, numero, vendedor_id, vendedor_nombre, moneda, tipo_cambio, metodo_pago, cliente_nombre, cliente_telefono,
+                           cliente_email, cliente_direccion, metodo_entrega, retira_nombre, total_cent, creada_en,
+                           descuento_modo, descuento_porcentaje, descuento_cent)
+  values (v_id, p ->> 'numero', v_vendedor, coalesce(p ->> 'vendedor_nombre', ''), (p ->> 'moneda')::erp_moneda, (p ->> 'tipo_cambio')::numeric,
+          (p ->> 'metodo_pago')::erp_metodo_pago, coalesce(p ->> 'cliente_nombre', ''), coalesce(p ->> 'cliente_telefono', ''),
+          coalesce(p ->> 'cliente_email', ''), coalesce(p ->> 'cliente_direccion', ''), nullif(p ->> 'metodo_entrega', ''), coalesce(p ->> 'retira_nombre', ''),
+          (p ->> 'total_cent')::bigint, (p ->> 'creada_en')::timestamptz,
+          v_descuento_modo, v_descuento_porcentaje, v_descuento);
+
+  -- Un dispositivo sin señal pudo vender un producto (o en una unidad) que mientras tanto se eliminó: el ítem queda con la
+  -- copia (código, nombre, color, presentación) y sin vínculo, y no se descuenta stock de algo que ya no existe.
+  for v_item in select * from jsonb_array_elements(p -> 'items') loop
+    insert into erp_venta_items (id, venta_id, producto_id, color_id, codigo, nombre, color_nombre, cantidad, unidad, unidades, precio_cent, subtotal_cent,
+                                 unidad_medida_id, unidad_nombre, equivalencia)
+    values ((v_item ->> 'id')::uuid, v_id,
+            (select id from erp_productos where id = (v_item ->> 'producto_id')::uuid),
+            (select id from erp_producto_colores where id = (v_item ->> 'color_id')::uuid), v_item ->> 'codigo', v_item ->> 'nombre',
+            v_item ->> 'color_nombre', (v_item ->> 'cantidad')::numeric, 'unidad', (v_item ->> 'unidades')::int,
+            (v_item ->> 'precio_cent')::bigint, (v_item ->> 'subtotal_cent')::bigint,
+            (select id from erp_unidades_medida where id = nullif(v_item ->> 'unidad_medida_id', '')::uuid),
+            coalesce(nullif(trim(v_item ->> 'unidad_nombre'), ''), 'unidad'), coalesce((v_item ->> 'equivalencia')::int, 1));
+  end loop;
+
+  -- Los movimientos conservan el id que les puso el dispositivo: así, al descargar, no se cuentan dos veces.
+  for v_mov in select * from jsonb_array_elements(coalesce(p -> 'movimientos', '[]'::jsonb)) loop
+    if (v_mov ->> 'delta')::int >= 0 then
+      raise exception 'Un movimiento de venta debe restar stock' using errcode = '22023';
+    end if;
+    continue when not exists (select 1 from erp_productos where id = (v_mov ->> 'producto_id')::uuid);
+    insert into erp_movimientos_stock (id, producto_id, color_id, tipo, delta, motivo, usuario_id, venta_id, creado_en)
+    values ((v_mov ->> 'id')::uuid, (v_mov ->> 'producto_id')::uuid, (select id from erp_producto_colores where id = (v_mov ->> 'color_id')::uuid), 'venta', (v_mov ->> 'delta')::int,
+            coalesce(v_mov ->> 'motivo', ''), v_vendedor, v_id, (v_mov ->> 'creado_en')::timestamptz);
+  end loop;
+
+  return v_id;
+end $$;
+
+-- El equipo (miembros) lee unidades y presentaciones; se escriben solo con erp_guardar_unidad y erp_guardar_producto.
+alter table erp_unidades_medida enable row level security;
+alter table erp_producto_presentaciones enable row level security;
+drop policy if exists "erp_unidades_leer" on erp_unidades_medida;
+create policy "erp_unidades_leer" on erp_unidades_medida for select to authenticated using (erp_es_miembro());
+drop policy if exists "erp_presentaciones_leer" on erp_producto_presentaciones;
+create policy "erp_presentaciones_leer" on erp_producto_presentaciones for select to authenticated using (erp_es_miembro());
+revoke all on table erp_unidades_medida, erp_producto_presentaciones from public, anon, authenticated;
+grant select on erp_unidades_medida, erp_producto_presentaciones to authenticated;
+revoke all on function erp_guardar_unidad(jsonb), erp_tocar_productos_de_unidad() from public, anon, authenticated;
+grant execute on function erp_guardar_unidad(jsonb) to authenticated;
+
+update proyectos set tablas = tablas || '["erp_unidades_medida","erp_producto_presentaciones"]'::jsonb
+ where identificador = 'erp' and not (tablas ? 'erp_unidades_medida');

@@ -14,6 +14,7 @@ import { puede, ROLES } from '../../lib/permisos.js'
 import { useAuth } from '../auth/AuthContext.js'
 import { TarjetaAlmacenamiento } from '../almacenamiento/AvisoAlmacenamiento.jsx'
 import TiendaAjustes from '../tienda/admin/TiendaAjustes.jsx'
+import ListaUnidades from '../unidades/ListaUnidades.jsx'
 
 const aTexto = (n) => (n == null ? '' : String(n).replace('.', ','))
 const aNumero = (t) => Number(String(t).trim().replace(',', '.'))
@@ -247,7 +248,7 @@ export default function AjustesPage() {
     <div className="flex flex-col gap-6">
       <Encabezado
         titulo="Ajustes"
-        descripcion={soloLectura ? 'Podés ver los ajustes, pero solo la administración puede cambiarlos.' : 'Datos del negocio, tipo de cambio, comisiones, catálogo, teléfonos de la nota e inventario.'}
+        descripcion={soloLectura ? 'Podés ver los ajustes, pero solo la administración puede cambiarlos.' : 'Datos del negocio, tipo de cambio, comisiones, catálogo, unidades de medida, teléfonos de la nota e inventario.'}
       />
       {esAdministracion && (
         <Tabs
@@ -266,6 +267,7 @@ export default function AjustesPage() {
         <div className="flex flex-col gap-5">
           <Negocio cfg={cfg.datos} soloLectura={soloLectura} />
           <Catalogo cfg={cfg.datos} soloLectura={soloLectura} />
+          <ListaUnidades soloLectura={!puede(usuario.rol, 'catalogo.editar')} />
           <Inventario cfg={cfg.datos} soloLectura={soloLectura} />
         </div>
         <div className="flex flex-col gap-5">

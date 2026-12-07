@@ -33,7 +33,8 @@ export function armarVenta({ venta, items, movimientos }) {
     descuento_modo: venta.descuento_modo ?? null,
     descuento_porcentaje: venta.descuento_porcentaje ?? null,
     descuento_cent: venta.descuento_cent ?? 0,
-    items: items.map((i) => pick(i, ['id', 'producto_id', 'color_id', 'codigo', 'nombre', 'color_nombre', 'cantidad', 'unidad', 'unidades', 'precio_cent', 'subtotal_cent'])),
+    // unidad_medida_id/unidad_nombre/equivalencia: la presentación (una nota encolada con la versión anterior no los trae: va por unidad).
+    items: items.map((i) => pick(i, ['id', 'producto_id', 'color_id', 'codigo', 'nombre', 'color_nombre', 'cantidad', 'unidad_medida_id', 'unidad_nombre', 'equivalencia', 'unidades', 'precio_cent', 'subtotal_cent'])),
     movimientos: movimientos.map(movimiento),
   }
 }
@@ -47,9 +48,10 @@ async function subirImagen(sb, ruta, blob) {
 async function enviarProducto(sb, id) {
   const p = await db.productos.get(id)
   if (!p) return
-  const [colores, fotos, cat] = await Promise.all([
+  const [colores, fotos, presentaciones, cat] = await Promise.all([
     db.producto_colores.where('producto_id').equals(id).toArray(),
     db.producto_fotos.where('producto_id').equals(id).toArray(),
+    db.producto_presentaciones.where('producto_id').equals(id).toArray(),
     p.categoria_id ? db.categorias.get(p.categoria_id) : null,
   ])
   // Las fotos subidas desde el celular viajan primero a Storage; en el dispositivo la foto pasa de "blob" a su dirección pública.
@@ -63,6 +65,7 @@ async function enviarProducto(sb, id) {
     categoria: cat ? pick(cat, ['id', 'nombre', 'orden']) : null,
     colores: colores.sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0)).map((c, orden) => ({ id: c.id, nombre: c.nombre, hex: c.hex, orden })),
     fotos: fotos.sort((a, b) => a.orden - b.orden).map((f, orden) => ({ id: f.id, orden, ruta: f.ruta })),
+    presentaciones: presentaciones.sort((a, b) => a.orden - b.orden).map((x, orden) => ({ id: x.id, unidad_medida_id: x.unidad_medida_id, precio_usd_cent: x.precio_usd_cent ?? null, orden })),
   })
 }
 
@@ -149,6 +152,8 @@ export async function enviarRemoto(sb, item) {
       return enviarPerfil(sb, item.entidad_id)
     case 'categoria/guardar':
       return enviarCategoria(sb, item.entidad_id)
+    case 'unidad/guardar':
+      return rpc(sb, 'erp_guardar_unidad', pick(item.payload, ['id', 'nombre', 'equivalencia', 'eliminado']))
     default:
       throw new Error(`Operación desconocida en la cola: ${item.entidad}/${item.operacion}`)
   }
@@ -181,10 +186,11 @@ const conSolape = (iso) => (iso ? new Date(new Date(iso).getTime() - SOLAPE_MS).
 
 // Producto eliminado en el servidor: se quita del dispositivo con su stock, y lo que esperaba enviarse de él se descarta.
 export async function borrarProductosDelDispositivo(ids) {
-  await db.transaction('rw', db.productos, db.producto_colores, db.producto_fotos, db.movimientos_stock, db.cola_sync, async () => {
+  await db.transaction('rw', [db.productos, db.producto_colores, db.producto_fotos, db.producto_presentaciones, db.movimientos_stock, db.cola_sync], async () => {
     const movs = await db.movimientos_stock.where('producto_id').anyOf(ids).primaryKeys()
     await db.cola_sync.filter((c) => (c.entidad === 'producto' && ids.includes(c.entidad_id)) || (c.entidad === 'movimiento' && movs.includes(c.entidad_id))).delete()
     await db.movimientos_stock.bulkDelete(movs)
+    await db.producto_presentaciones.where('producto_id').anyOf(ids).delete()
     await db.producto_colores.where('producto_id').anyOf(ids).delete()
     await db.producto_fotos.where('producto_id').anyOf(ids).delete()
     await db.productos.bulkDelete(ids)
@@ -250,20 +256,31 @@ export async function descargar(sb) {
   await db.config.bulkPut(config.map((c) => ({ clave: c.clave, valor: c.valor })))
   resumen.config = config.length
 
-  // Productos con sus colores y fotos: si cambió algo de un producto, se baja el producto completo.
+  // Unidades de medida: son pocas, se bajan completas. Las eliminadas se quitan del dispositivo.
+  const unidadesMedida = (await traer(sb, 'erp_unidades_medida')).filter((u) => !bloqueados.has(`unidad:${u.id}`))
+  await db.transaction('rw', db.unidades_medida, async () => {
+    await db.unidades_medida.bulkDelete(unidadesMedida.filter((u) => u.eliminado).map((u) => u.id))
+    await db.unidades_medida.bulkPut(unidadesMedida.filter((u) => !u.eliminado).map((u) => pick(u, ['id', 'nombre', 'equivalencia'])))
+  })
+  resumen.unidades = unidadesMedida.length
+
+  // Productos con sus colores, fotos y presentaciones: si cambió algo de un producto, se baja el producto completo.
   const productos = (await traer(sb, 'erp_productos', { desde: conSolape(nuevo.productos) })).filter((p) => !bloqueados.has(`producto:${p.id}`))
   for (const lote of por(productos, LOTE_IN)) {
     const ids = lote.map((p) => p.id)
-    const [colores, fotos] = await Promise.all([
+    const [colores, fotos, presentaciones] = await Promise.all([
       traer(sb, 'erp_producto_colores', { filtros: (q) => q.in('producto_id', ids).eq('eliminado', false) }),
       traer(sb, 'erp_producto_fotos', { filtros: (q) => q.in('producto_id', ids) }),
+      traer(sb, 'erp_producto_presentaciones', { filtros: (q) => q.in('producto_id', ids) }),
     ])
-    await db.transaction('rw', db.productos, db.producto_colores, db.producto_fotos, async () => {
+    await db.transaction('rw', [db.productos, db.producto_colores, db.producto_fotos, db.producto_presentaciones], async () => {
       await db.producto_colores.where('producto_id').anyOf(ids).delete()
       await db.producto_fotos.where('producto_id').anyOf(ids).delete()
+      await db.producto_presentaciones.where('producto_id').anyOf(ids).delete()
       await db.productos.bulkPut(lote.map((p) => pick(p, ['id', 'codigo', 'nombre', 'categoria_id', 'descripcion', 'precio_usd_cent', 'nuevo', 'activo', 'creado_en'])))
       await db.producto_colores.bulkPut(colores.map((c) => pick(c, ['id', 'producto_id', 'nombre', 'hex', 'orden'])))
       await db.producto_fotos.bulkPut(fotos.map((f) => ({ id: f.id, producto_id: f.producto_id, orden: f.orden, ruta: urlFoto(sb, f.ruta) })))
+      await db.producto_presentaciones.bulkPut(presentaciones.map((x) => ({ ...pick(x, ['id', 'producto_id', 'unidad_medida_id', 'orden']), precio_usd_cent: x.precio_usd_cent ?? null })))
     })
   }
   nuevo.productos = maximo(productos, nuevo.productos)
@@ -283,7 +300,7 @@ export async function descargar(sb) {
     await db.transaction('rw', db.ventas, db.venta_items, async () => {
       await db.venta_items.where('venta_id').anyOf(ids).delete()
       await db.ventas.bulkPut(lote.map((v) => ({ ...pick(v, ['id', 'numero', 'vendedor_id', 'vendedor_nombre', 'moneda', 'metodo_pago', 'cliente_nombre', 'cliente_telefono', 'cliente_email', 'cliente_direccion', 'metodo_entrega', 'retira_nombre', 'estado', 'anulada_en', 'anulacion_motivo', 'creada_en']), tipo_cambio: Number(v.tipo_cambio), total_cent: Number(v.total_cent), descuento_modo: v.descuento_modo ?? null, descuento_porcentaje: v.descuento_porcentaje == null ? null : Number(v.descuento_porcentaje), descuento_cent: Number(v.descuento_cent) || 0, descuento_por: v.descuento_por ?? null, descuento_por_nombre: v.descuento_por_nombre ?? '', descuento_en: v.descuento_en ?? null, comision_pagada: !!v.comision_pagada, comision_pagada_en: v.comision_pagada_en ?? null, comision_oculta: !!v.comision_oculta, comision_oculta_en: v.comision_oculta_en ?? null, comprobante_completado: v.comprobante_completado !== false, comprobante_completado_en: v.comprobante_completado_en ?? null, comprobante_ruta: v.comprobante_ruta ?? null, sync_status: 'synced' })))
-      await db.venta_items.bulkPut(items.map((i) => ({ ...pick(i, ['id', 'venta_id', 'producto_id', 'color_id', 'codigo', 'nombre', 'color_nombre', 'unidad', 'unidades']), cantidad: Number(i.cantidad), precio_cent: Number(i.precio_cent), subtotal_cent: Number(i.subtotal_cent) })))
+      await db.venta_items.bulkPut(items.map((i) => ({ ...pick(i, ['id', 'venta_id', 'producto_id', 'color_id', 'codigo', 'nombre', 'color_nombre', 'unidades']), unidad_medida_id: i.unidad_medida_id ?? null, unidad_nombre: i.unidad_nombre ?? 'unidad', equivalencia: Number(i.equivalencia) || 1, cantidad: Number(i.cantidad), precio_cent: Number(i.precio_cent), subtotal_cent: Number(i.subtotal_cent) })))
     })
   }
   nuevo.ventas = maximo(ventas, nuevo.ventas)

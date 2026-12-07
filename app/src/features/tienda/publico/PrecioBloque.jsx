@@ -2,9 +2,11 @@ import { formatear, META_MONEDA } from '../../../lib/moneda.js'
 import { textoCotizacion } from '../lib/cotizacion.js'
 import { precioPublico } from '../lib/precioPublico.js'
 
-// Precio por unidad en las monedas disponibles. Precio oculto = "a consultar" (nunca un cero).
-export default function PrecioBloque({ producto, ajustes, compacto = false }) {
-  const p = precioPublico({ precioUsdCent: producto?.precio_usd_cent, ajustes })
+// Precio por unidad (o por la presentación elegida: opcion = { nombre, equivalencia, precio_usd_cent }) en las monedas
+// disponibles. Precio oculto = "a consultar" (nunca un cero).
+export default function PrecioBloque({ producto, ajustes, compacto = false, opcion = null }) {
+  const p = precioPublico({ precioUsdCent: opcion ? opcion.precio_usd_cent : producto?.precio_usd_cent, ajustes })
+  const por = opcion && opcion.equivalencia > 1 ? `${opcion.nombre} (${opcion.equivalencia} u.)` : 'unidad'
   if (p.oculto) return <p className="t-suave text-sm">Precio a consultar</p>
 
   const [principal, ...otras] = p.monedas
@@ -26,7 +28,7 @@ export default function PrecioBloque({ producto, ajustes, compacto = false }) {
         <thead>
           <tr className="t-suave">
             <th className="py-1 font-medium">Moneda</th>
-            <th className="py-1 text-right font-medium">Precio por unidad</th>
+            <th className="py-1 text-right font-medium">Precio por {por}</th>
           </tr>
         </thead>
         <tbody>

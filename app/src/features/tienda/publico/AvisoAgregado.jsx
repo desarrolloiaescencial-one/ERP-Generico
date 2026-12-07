@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Check, X } from 'lucide-react'
 import { useUltimoAgregado } from '../data/avisosCarrito.js'
-import { textoCantidad } from '../../../lib/unidades.js'
+import { textoConUnidad } from '../../../lib/unidades.js'
 import { RUTA_PEDIDO } from '../rutas.js'
 
 const DURACION_MS = 3800
 const VUELO_MS = 700
 const sinMovimiento = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 
-const cantidadTexto = (c) => (c === 1 ? '1 unidad agregada' : `${textoCantidad(c)} unidades agregadas`)
+// "Sumaste 2 docenas" (sin género: hay unidades femeninas y masculinas: docena, paquete…).
+const cantidadTexto = (c, unidad) => `Sumaste ${textoConUnidad(c, { nombre: unidad || 'unidad' })}`
 
 // La foto del modelo "vuela" desde el botón hasta el ícono del pedido (Web Animations). Sin foto, sin destino o con
 // «reducir movimiento» activado, se salta el vuelo y se pasa directo al aviso.
@@ -30,7 +31,7 @@ function volar(evento, destino, alTerminar) {
     borderRadius: '14px',
     zIndex: 60,
     pointerEvents: 'none',
-    boxShadow: '0 8px 24px rgb(28 37 48 / 0.25)',
+    boxShadow: '0 8px 24px rgb(43 29 34 / 0.25)',
   })
   document.body.append(img)
   const dx = destino.x + destino.w / 2 - (desde.x + desde.w / 2)
@@ -89,7 +90,7 @@ export default function AvisoAgregado({ idIcono = 'icono-pedido', onLlego }) {
         )}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{visible.nombre}</p>
-          <p className="t-suave text-xs">{cantidadTexto(visible.cantidad)} a tu pedido</p>
+          <p className="t-suave text-xs">{cantidadTexto(visible.cantidad, visible.unidad)} a tu pedido</p>
         </div>
         <Link to={RUTA_PEDIDO} onClick={() => setVisible(null)} className="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-(--t-primario) px-3 text-sm font-semibold text-white hover:bg-(--t-primario-oscuro)">
           Ver pedido

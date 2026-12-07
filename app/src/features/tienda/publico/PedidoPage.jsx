@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, Banknote, Check, Copy, Landmark, Layers, MessageCircle, Minus, Plus, Shirt, ShoppingBag, Store, Trash2, Truck, WifiOff } from 'lucide-react'
 import { Skeleton } from '../../../components/ui/index.js'
 import { formatear, META_MONEDA } from '../../../lib/moneda.js'
-import { textoCantidad } from '../../../lib/unidades.js'
+import { textoCantidad, textoConUnidad } from '../../../lib/unidades.js'
 import { useConfigTienda, useVigentes } from '../data/catalogo.js'
 import { supabaseUrl } from '../data/clientePublico.js'
 import { guardarCarrito, useCarrito } from '../data/carritoStore.js'
@@ -26,18 +26,20 @@ const localesDe = (config) => validarLocales(config?.locales).valor.map((l) => l
 const unidadesTexto = (n) => `${textoCantidad(n)} ${n === 1 ? 'unidad' : 'unidades'}`
 
 
-function Cantidad({ valor, onCambiar, nombre }) {
+// unidad: { nombre, equivalencia } de la línea (unidad, docena…).
+function Cantidad({ valor, onCambiar, nombre, unidad }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="inline-flex items-center rounded-full border border-(--t-borde) bg-white">
-        <button type="button" aria-label={`Quitar una unidad de ${nombre}`} onClick={() => onCambiar(valor - 1)} className="inline-flex size-11 items-center justify-center rounded-full hover:bg-(--t-borde)/50">
+        <button type="button" aria-label={`Restar 1 ${unidad.nombre} de ${nombre}`} onClick={() => onCambiar(valor - 1)} className="inline-flex size-11 items-center justify-center rounded-full hover:bg-(--t-borde)/50">
           <Minus size={16} aria-hidden />
         </button>
-        <span className="min-w-24 text-center text-sm font-semibold tabular-nums" aria-live="polite">{unidadesTexto(valor)}</span>
-        <button type="button" aria-label={`Agregar una unidad de ${nombre}`} onClick={() => onCambiar(valor + 1)} className="inline-flex size-11 items-center justify-center rounded-full hover:bg-(--t-borde)/50">
+        <span className="min-w-24 px-1 text-center text-sm font-semibold tabular-nums" aria-live="polite">{textoConUnidad(valor, unidad)}</span>
+        <button type="button" aria-label={`Sumar 1 ${unidad.nombre} de ${nombre}`} onClick={() => onCambiar(valor + 1)} className="inline-flex size-11 items-center justify-center rounded-full hover:bg-(--t-borde)/50">
           <Plus size={16} aria-hidden />
         </button>
       </div>
+      {unidad.equivalencia > 1 && <span className="t-suave text-xs tabular-nums">= {textoCantidad(valor * unidad.equivalencia)} unidades</span>}
     </div>
   )
 }
@@ -71,7 +73,7 @@ function Dato({ etiqueta, valor, copiable, copiado, onCopiar }) {
 
 function Vacio({ titulo, texto }) {
   const pistas = [
-    [Layers, 'Por unidad', 'Pedís la cantidad exacta que necesitás de cada modelo.'],
+    [Layers, 'Por unidad o por mayor', 'Pedís la cantidad exacta de cada modelo: por unidad o, si el modelo lo tiene, por docena, caja…'],
     [Shirt, 'Talles y colores', 'Si buscás un talle o color puntual, aclaralo al enviar el pedido.'],
     [MessageCircle, 'Lo confirmás por WhatsApp', 'Mandás el pedido y tu vendedor te confirma precio y disponibilidad.'],
   ]
@@ -105,7 +107,8 @@ export default function PedidoPage() {
   const { ajustes, vendedores } = useAjustesTienda()
   const config = useConfigTienda().datos
   const t = textosDe(config)
-  const ids = useMemo(() => carrito.lineas.map((l) => l.id), [carrito.lineas])
+  // Un mismo producto puede estar en dos líneas (por unidad y por docena): se consulta una vez.
+  const ids = useMemo(() => [...new Set(carrito.lineas.map((l) => l.id))], [carrito.lineas])
   const { vigentes, listo, cargando, error } = useVigentes(ids)
 
   const monedas = monedasDisponibles(ajustes)
@@ -133,7 +136,9 @@ export default function PedidoPage() {
     negocio: ajustes?.negocio_nombre || MARCA.nombre,
   })
   const envio = armarEnvio({ detalle, telefono: elegido?.telefono, nombre: elegido?.nombre })
-  const totalUnidades = carrito.lineas.reduce((t, l) => t + l.cantidad, 0)
+  // En unidades sueltas (2 docenas = 24) y modelos distintos (por unidad y por docena es un solo modelo).
+  const totalUnidades = carrito.lineas.reduce((t, l) => t + l.cantidad * l.equivalencia, 0)
+  const totalModelos = ids.length
   // Importe estimado en la moneda en la que se transfiere, para que la clienta sepa cuánto girar.
   const totalEnMonedaDeCuenta =
     listo && transferencia?.moneda && monedas.includes(transferencia.moneda) ? resumirPedido({ carrito, vigentes, ajustes, moneda: transferencia.moneda }).totalCent : null
@@ -160,7 +165,7 @@ export default function PedidoPage() {
           <p className="t-suave text-xs font-semibold uppercase tracking-[0.18em]">Tu pedido</p>
           <h1 className="font-titulo text-3xl font-semibold tracking-tight md:text-4xl">{t('pedido.titulo')}</h1>
           <p className="t-suave">
-            {carrito.lineas.length} {carrito.lineas.length === 1 ? 'modelo' : 'modelos'} · {unidadesTexto(totalUnidades)}
+            {totalModelos} {totalModelos === 1 ? 'modelo' : 'modelos'} · {unidadesTexto(totalUnidades)}
           </p>
         </div>
         <ol className="grid gap-3 sm:grid-cols-3">
@@ -185,7 +190,7 @@ export default function PedidoPage() {
           )}
           {resumen.hayNoDisponibles && (
             <p role="alert" className="flex items-start gap-2 rounded-xl border border-error/30 bg-error-fondo px-4 py-3 text-sm text-error">
-              <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden /> Algunos modelos ya no están en el catálogo. Quitalos para poder enviar el pedido.
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden /> Algunos modelos (o su presentación) ya no están en el catálogo. Quitalos para poder enviar el pedido.
             </p>
           )}
           {resumen.hayCambios && (
@@ -199,7 +204,7 @@ export default function PedidoPage() {
               const producto = vigentes.get(l.id)
               const foto = producto ? fotosDe(producto, supabaseUrl)[0] : undefined
               return (
-                <li key={l.id} className="flex gap-4 rounded-2xl border border-(--t-borde) bg-white/60 p-3 sm:p-4">
+                <li key={l.clave} className="flex gap-4 rounded-2xl border border-(--t-borde) bg-white/60 p-3 sm:p-4">
                   <Link to={rutaProducto(l.id)} className="shrink-0" aria-label={`Ver ${l.nombre}`}>
                     <span className="block size-20 overflow-hidden rounded-xl bg-(--t-borde)/60 sm:size-24">
                       {foto ? <img src={foto} alt="" width="240" height="320" className="size-full object-cover" /> : <span className="t-suave flex size-full items-center justify-center text-xs">{l.codigo}</span>}
@@ -210,18 +215,19 @@ export default function PedidoPage() {
                       <div className="min-w-0">
                         <p className="t-suave text-[0.6875rem] font-semibold uppercase tracking-[0.12em]">{l.codigo}</p>
                         <Link to={rutaProducto(l.id)} className="font-titulo text-base font-semibold leading-snug hover:underline">{l.nombre}</Link>
-                        {l.unidadCent !== null && <p className="t-suave text-xs">{formatear(l.unidadCent, moneda)} por unidad</p>}
+                        {l.unidadCent !== null && <p className="t-suave text-xs">{formatear(l.unidadCent, moneda)} por {l.unidad}{l.equivalencia > 1 ? ` (${l.equivalencia} u.)` : ''}</p>}
                         {l.estado === 'no_disponible' && <p className="text-sm text-error">Ya no está disponible</p>}
+                        {l.estado === 'sin_presentacion' && <p className="text-sm text-error">Ya no se vende por {l.unidad}. Quitalo y elegí otra presentación.</p>}
                         {l.estado === 'precio_oculto' && <p className="t-suave text-sm">Precio a consultar</p>}
                         {l.estado === 'sin_moneda' && <p className="t-suave text-sm">Precio a confirmar en esta moneda</p>}
                         {l.estado === 'sin_confirmar' && <p className="t-suave text-sm">Precio a confirmar</p>}
                       </div>
-                      <button type="button" aria-label={`Quitar ${l.nombre} del pedido`} onClick={() => guardarCarrito(quitarLinea(carrito, l.id))} className="t-suave inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-(--t-borde)/50 hover:text-(--t-primario)">
+                      <button type="button" aria-label={`Quitar ${l.nombre} del pedido`} onClick={() => guardarCarrito(quitarLinea(carrito, l.clave))} className="t-suave inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-(--t-borde)/50 hover:text-(--t-primario)">
                         <Trash2 size={18} aria-hidden />
                       </button>
                     </div>
                     <div className="flex flex-wrap items-end justify-between gap-3">
-                      <Cantidad valor={l.cantidad} nombre={l.nombre} onCambiar={(c) => guardarCarrito(cambiarCantidad(carrito, l.id, c))} />
+                      <Cantidad valor={l.cantidad} nombre={l.nombre} unidad={{ nombre: l.unidad, equivalencia: l.equivalencia }} onCambiar={(c) => guardarCarrito(cambiarCantidad(carrito, l.clave, c))} />
                       <span className="font-titulo text-lg font-semibold tabular-nums">{l.subtotalCent !== null ? formatear(l.subtotalCent, moneda) : ''}</span>
                     </div>
                   </div>

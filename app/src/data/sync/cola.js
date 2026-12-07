@@ -7,6 +7,14 @@ import { nuevoId } from '../../lib/id.js'
 const ESPERA_BASE_MS = 5_000
 const ESPERA_MAX_MS = 5 * 60_000
 
+// Marca de creación siempre creciente: dos cambios en el mismo milisegundo (crear una unidad y usarla en un producto)
+// se envían en el orden en que se hicieron. La cola se procesa ordenada por esta marca.
+let ultimaMarca = 0
+const marcaCreacion = () => {
+  ultimaMarca = Math.max(Date.now(), ultimaMarca + 1)
+  return new Date(ultimaMarca).toISOString()
+}
+
 // Se llama dentro de la transacción de la operación, para que venta y cola se guarden juntas o ninguna.
 export async function encolar({ operacion, entidad, entidad_id, payload = null }) {
   await db.cola_sync.add({
@@ -19,7 +27,7 @@ export async function encolar({ operacion, entidad, entidad_id, payload = null }
     intentos: 0,
     proximo_intento: 0,
     ultimo_error: null,
-    creado_en: new Date().toISOString(),
+    creado_en: marcaCreacion(),
   })
   // Avisa que hay algo para enviar: el envío arranca solo, sin esperar al ciclo de 30 s (ver iniciarAutomatico).
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('erp:cola'))

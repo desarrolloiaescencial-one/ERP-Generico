@@ -2,11 +2,13 @@ import { Link } from 'react-router-dom'
 import { supabaseUrl } from '../data/clientePublico.js'
 import { fotosDe } from '../lib/fotos.js'
 import { rutaProducto } from '../rutas.js'
+import { opcionesTienda } from '../lib/carrito.js'
 import PrecioBloque from './PrecioBloque.jsx'
 
 // Tarjeta de la referencia: foto vertical con esquinas redondeadas, "NUEVO" en vino, nombre y precio.
 export default function TarjetaProducto({ producto, ajustes }) {
   const foto = fotosDe(producto, supabaseUrl)[0]
+  const extras = opcionesTienda(producto).slice(1)
   return (
     <li>
       <Link to={rutaProducto(producto.id)} className="flex flex-col gap-2">
@@ -23,6 +25,7 @@ export default function TarjetaProducto({ producto, ajustes }) {
           <span className="t-suave text-xs uppercase tracking-wide">{producto.codigo}</span>
         </span>
         <PrecioBloque producto={producto} ajustes={ajustes} compacto />
+        {extras.length > 0 && <span className="t-suave -mt-1 text-xs">También por {extras.map((o) => o.nombre).join(', ').replace(/, ([^,]*)$/, ' y $1')}</span>}
       </Link>
     </li>
   )

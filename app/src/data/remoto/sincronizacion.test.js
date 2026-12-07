@@ -246,6 +246,40 @@ describe('catálogo, stock y ajustes', () => {
     expect(await config.obtener('url_catalogo')).toBe('https://erp.example/c')
   })
 
+  it('una unidad de medida y la presentación creadas sin señal llegan al servidor; otro vendedor vende 2 docenas', async () => {
+    await dispositivoNuevo()
+    await bajar(U.monica)
+    const { unidades } = await import('../repos/index.js')
+    // La unidad y el producto se encolan en orden: la unidad llega primero.
+    const docena = await unidades.crear({ nombre: 'docena', equivalencia: 12 })
+    const p = (await productos.listar())[0]
+    await productos.actualizar(p.id, { ...p, fotos: p.fotos.map((f) => ({ ruta: f.ruta })), colores: p.colores.map(({ id, nombre, hex }) => ({ id, nombre, hex })), presentaciones: [{ unidad_medida_id: docena.id, precio_usd_cent: 100000 }] })
+    expect(await enviar(U.monica)).toEqual({ enviadas: 2, errores: 0 })
+    expect(await q('select precio_usd_cent from erp_producto_presentaciones where producto_id = $1', [PROD])).toEqual([{ precio_usd_cent: 100000 }])
+
+    await dispositivoNuevo()
+    await bajar(U.alex)
+    const [conDocena] = await productos.listar()
+    expect(conDocena.presentaciones.map((x) => [x.unidad.nombre, x.unidad.equivalencia, x.precio_usd_cent])).toEqual([['docena', 12, 100000]])
+    const antes = await stockServidor()
+    const v = await ventas.crear({ vendedor_id: U.alex.id, moneda: 'usd', tipo_cambio: 1, metodo_pago: 'efectivo', items: [{ producto_id: PROD, cantidad: 2, unidad_medida_id: docena.id, precio_cent: 100000 }] })
+    expect(await enviar(U.alex)).toEqual({ enviadas: 1, errores: 0 })
+    expect(await stockServidor()).toBe(antes - 24)
+    expect(await q('select unidad_nombre, equivalencia, unidades from erp_venta_items where venta_id = $1', [v.id])).toEqual([{ unidad_nombre: 'docena', equivalencia: 12, unidades: 24 }])
+    // La encargada de tienda la ve igual en su dispositivo.
+    await dispositivoNuevo()
+    await bajar(U.paula)
+    expect((await ventas.obtener(v.id)).items[0]).toMatchObject({ unidad_nombre: 'docena', equivalencia: 12, cantidad: 2, unidades: 24 })
+    // Quitar la presentación (para no afectar las pruebas siguientes).
+    await dispositivoNuevo()
+    await bajar(U.monica)
+    const [sinDocena] = await productos.listar()
+    await productos.actualizar(sinDocena.id, { ...sinDocena, fotos: sinDocena.fotos.map((f) => ({ ruta: f.ruta })), colores: sinDocena.colores.map(({ id, nombre, hex }) => ({ id, nombre, hex })), presentaciones: [] })
+    await unidades.eliminar(docena.id)
+    expect(await enviar(U.monica)).toEqual({ enviadas: 2, errores: 0 })
+    expect(await q('select eliminado from erp_unidades_medida where id = $1', [docena.id])).toEqual([{ eliminado: true }])
+  })
+
   it('un teléfono cargado por la administración llega a los demás dispositivos', async () => {
     await dispositivoNuevo()
     await bajar(U.admin)

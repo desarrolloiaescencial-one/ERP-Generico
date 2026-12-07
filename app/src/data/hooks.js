@@ -2,7 +2,7 @@
 // así que una respuesta lenta nunca pisa a una más nueva.
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useState } from 'react'
-import { categorias, config, perfiles, productos, stock, ventas } from './repos/index.js'
+import { categorias, config, perfiles, productos, stock, unidades, ventas } from './repos/index.js'
 
 // Devuelve { datos, cargando, error, reintentar } y nunca deja la pantalla sin saber en qué estado está.
 export function useConsulta(consulta, deps = []) {
@@ -26,6 +26,7 @@ export const useProductos = (filtros) => useConsulta(() => productos.listar(filt
 export const useProducto = (id) => useConsulta(() => (id ? productos.obtener(id) : undefined), [id])
 export const useBusquedaCodigo = (texto, limite, incluirBaja = false) => useConsulta(() => productos.buscarPorCodigo(texto, limite, { incluirBaja }), [texto, limite, incluirBaja])
 export const useCategorias = () => useConsulta(() => categorias.listar(), [])
+export const useUnidades = () => useConsulta(() => unidades.listar(), [])
 export const useVentas = (filtros) => useConsulta(() => ventas.listar(filtros), [JSON.stringify(filtros ?? {})])
 export const useVentasConItems = (filtros) => useConsulta(() => ventas.listarConItems(filtros), [JSON.stringify(filtros ?? {})])
 export const useVenta = (id) => useConsulta(() => (id ? ventas.obtener(id) : undefined), [id])

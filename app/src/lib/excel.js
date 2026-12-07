@@ -8,12 +8,12 @@
 import { MARCA } from './marca.js'
 
 const COLOR = {
-  tinta: 'FF2F5675',
+  tinta: 'FF8A3A63',
   blanco: 'FFFFFFFF',
-  texto: 'FF1F2733',
-  suave: 'FF525C69',
-  cebra: 'FFF7F8FA',
-  borde: 'FFE2E6EB',
+  texto: 'FF2A2230',
+  suave: 'FF5C5663',
+  cebra: 'FFFBF7F3',
+  borde: 'FFE5DDD6',
 }
 const TONO = {
   exito: { fondo: 'FFE7F4EA', letra: 'FF166534' },

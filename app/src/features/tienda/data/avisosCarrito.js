@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
 let ultimo = null
 const oyentes = new Set()
 
-/** @param {{ nombre: string, cantidad: number, foto?: string, desde?: {x:number,y:number,w:number,h:number} }} datos */
+/** @param {{ nombre: string, cantidad: number, unidad?: string, foto?: string, desde?: {x:number,y:number,w:number,h:number} }} datos */
 export function avisarAgregado(datos) {
   ultimo = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, ...datos }
   for (const f of oyentes) f()

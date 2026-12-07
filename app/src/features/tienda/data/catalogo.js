@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { guardarCache, leerCache } from '../lib/cache.js'
 import { clientePublico, supabaseUrl } from './clientePublico.js'
 
-const COLUMNAS = 'id,codigo,nombre,categoria_id,categoria,descripcion,nuevo,precio_usd_cent,fotos'
+// presentaciones: docena, caja… además de la unidad ([{ id, unidad, equivalencia, precio_usd_cent }]).
+const COLUMNAS = 'id,codigo,nombre,categoria_id,categoria,descripcion,nuevo,precio_usd_cent,fotos,presentaciones'
 // Tope de seguridad. El catálogo real tiene unas decenas o pocas centenas de modelos.
 const MAX_MODELOS = 1000
 

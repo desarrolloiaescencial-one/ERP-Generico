@@ -130,7 +130,7 @@ describe('tienda_schema.sql sobre el esquema real del sistema', () => {
 
     it('expone solo la lista blanca de columnas: sin stock, costos, colores ni personas', async () => {
       const cols = (await q(db, `select column_name from information_schema.columns where table_name = 'tienda_catalogo_publico' order by ordinal_position`)).map((c) => c.column_name)
-      expect(cols).toEqual(['id', 'codigo', 'nombre', 'categoria_id', 'categoria', 'descripcion', 'nuevo', 'precio_usd_cent', 'fotos'])
+      expect(cols).toEqual(['id', 'codigo', 'nombre', 'categoria_id', 'categoria', 'descripcion', 'nuevo', 'precio_usd_cent', 'fotos', 'presentaciones'])
     })
   })
 
