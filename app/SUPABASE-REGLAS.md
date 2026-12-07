@@ -64,6 +64,6 @@ Para pasar a **CERRADO estricto** haría falta un backend intermedio (Edge Funct
 | Vistas | `erp_catalogo_publico`, `tienda_catalogo_publico`, `tienda_ajustes_publicos`, `tienda_vendedores_publicos` |
 | Funciones principales | `erp_registrar_venta`, `erp_anular_venta`, `erp_descontar_venta`, `erp_completar_transferencia`, `erp_guardar_producto`, `erp_eliminar_productos`, `erp_borrar_ventas`, `erp_previsualizar_limpieza`, `erp_crear_usuario`, `erp_editar_usuario`, `erp_cambiar_clave`, `erp_guardar_ci`, `erp_ver_ci`, `erp_es_miembro`, `erp_es_rol`, `erp_rol_actual` |
 | GitHub | https://github.com/desarrolloiaescencial-one/ERP-Generico |
-| Web | https://erp-generico.netlify.app (tienda en `/`, sistema en `/admin`) |
+| Web | https://natali-erp.netlify.app (tienda en `/`, sistema en `/admin`) |
 
 *Si algo de acá quedó desactualizado respecto del `.sql`, el `.sql` manda — y hay que corregir este archivo.*
